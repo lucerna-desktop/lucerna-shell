@@ -19,7 +19,7 @@ O usuário quer trocar o KDE pelo Lucerna no dia a dia. Antes do greeter (Marco 
 - O `wtype` **não dispara binds** do Hyprland (as teclas chegam como texto); um teclado virtual próprio (`zwp_virtual_keyboard_v1` com o keymap "us" completo, o `vkey.py` da sonda) dispara.
 - O número do card do vkms muda: achar pelo driver em `/sys/class/drm/*/device/driver`.
 - O `modprobe` só roda num job **sem** `container:`; o contêiner Arch sobe com `docker run` à mão.
-- Scripts e logs da sonda: `/tmp/claude-1000/-home-eduardo8006-Documentos-projetos-lucerna-shell/7d874753-9c76-45d0-86a7-b959f43c133f/scratchpad/sonda-vkms/` (copiar o que servir para o repositório; a pasta é temporária).
+- O relatório da sonda: `docs/superpowers/sondas/2026-11-30-vkms.md` (o teclado virtual dela virou o `ci/vkey.py`).
 
 ## Objetivos
 
