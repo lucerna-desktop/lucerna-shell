@@ -20,6 +20,7 @@ ou um caractere fora da lista sai com código 2 antes de mandar qualquer tecla.
 
 import array
 import os
+import signal
 import socket
 import struct
 import subprocess
@@ -155,13 +156,20 @@ def main(argv):
         print(f"ci/vkey.py: {e}", file=sys.stderr)
         return 2
 
-    keymap = (
-        subprocess.run(["xkbcli", "compile-keymap", "--layout", "us"], capture_output=True, check=True).stdout + b"\0"
-    )
+    # Erros de ambiente (sem xkbcli, sem compositor) saem numa linha, sem
+    # traceback: o `fail` da fumaça mostra a mensagem.
+    try:
+        compiled = subprocess.run(["xkbcli", "compile-keymap", "--layout", "us"], capture_output=True, check=True)
+        keymap = compiled.stdout + b"\0"
+    except (OSError, subprocess.CalledProcessError) as e:
+        sys.exit(f"ci/vkey.py: o xkbcli compile-keymap falhou ({e}); falta a libxkbcommon?")
+    try:
+        wl = Wayland()
+    except (OSError, KeyError) as e:
+        sys.exit(f"ci/vkey.py: sem conexão com o compositor (XDG_RUNTIME_DIR/WAYLAND_DISPLAY): {e}")
     fd = os.memfd_create("keymap")
     os.write(fd, keymap)
 
-    wl = Wayland()
     wl.send(1, 1, struct.pack("<I", 2))  # get_registry -> 2
     wl.send(1, 0, struct.pack("<I", 3))  # sync -> 3
     globals_ = {}
@@ -184,24 +192,47 @@ def main(argv):
     # O compositor troca o keymap do seat: um respiro antes da primeira tecla.
     time.sleep(0.2)
 
-    def key(code, pressed):
-        wl.send(6, 1, struct.pack("<III", now(), code, 1 if pressed else 0))
+    # As teclas apertadas agora: ao sair no meio (o TERM do `timeout`, um
+    # erro), elas são soltas e a máscara zerada, para um Super preso não
+    # contaminar os passos seguintes.
+    pressed = []
+
+    def key(code, down):
+        wl.send(6, 1, struct.pack("<III", now(), code, 1 if down else 0))
+        if down:
+            pressed.append(code)
+        elif code in pressed:
+            pressed.remove(code)
         time.sleep(0.05)
 
     def modifiers(mask):
         wl.send(6, 2, struct.pack("<IIII", mask, 0, 0, 0))
         time.sleep(0.05)
 
-    for mods, mask, code in combos:
-        for m in mods:
-            key(m, True)
-        modifiers(mask)
-        if code is not None:
-            key(code, True)
-            key(code, False)
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        for mods, mask, code in combos:
+            for m in mods:
+                key(m, True)
+            modifiers(mask)
+            if code is not None:
+                key(code, True)
+                key(code, False)
+            modifiers(0)
+            for m in reversed(mods):
+                key(m, False)
+    except KeyboardInterrupt:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         modifiers(0)
-        for m in reversed(mods):
-            key(m, False)
+        for code in reversed(pressed[:]):
+            key(code, False)
+        wl.send(1, 0, struct.pack("<I", 9))
+        wl.read_events(9)
+        print("ci/vkey.py: interrompido; as teclas apertadas foram soltas", file=sys.stderr)
+        return 130
     wl.send(1, 0, struct.pack("<I", 8))
     wl.read_events(8)
     time.sleep(0.1)
