@@ -26,7 +26,8 @@
 #       deixa o job parado até o limite do workflow, sem diagnóstico.
 #   wait_until <segundos> <comando...>
 #       Repete o comando a cada 0,2 s até ele passar (código 0) ou o prazo
-#       acabar (código 1). A espera é pela condição, nunca um sleep fixo.
+#       (pelo relógio) acabar (código 1). A espera é pela condição, nunca um
+#       sleep fixo.
 #   set_config <json>
 #       Mescla o objeto no config.json do shell (em $XDG_STATE_HOME/quickshell),
 #       que vigia o arquivo e recarrega, e espera 1 s pelo recarregamento.
@@ -79,13 +80,16 @@ shot() { timeout "$CMD_TIMEOUT" grim "$1"; }
 vkey() { timeout "$CMD_TIMEOUT" python3 -I "$repo/ci/vkey.py" "$@"; }
 
 wait_until() {
-    local tries=$(($1 * 5))
+    # O prazo pelo relógio (o EPOCHREALTIME só com os dígitos: microssegundos),
+    # não por tentativas: um comando lento não estica o prazo. A última
+    # tentativa começa antes de ele acabar.
+    local end=$((${EPOCHREALTIME//[!0-9]/} + $1 * 1000000))
     shift
-    for _ in $(seq "$tries"); do
+    while :; do
         "$@" && return 0
+        [ "${EPOCHREALTIME//[!0-9]/}" -lt "$end" ] || return 1
         sleep 0.2
     done
-    return 1
 }
 
 set_config() {

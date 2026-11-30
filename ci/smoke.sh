@@ -177,15 +177,16 @@ clean_log() {
     fi
 }
 # hello_pids: os PIDs do `lucerna-hello serve` deste usuário cujo ambiente
-# tem o XDG_RUNTIME_DIR da fumaça (lido em /proc/<pid>/environ).
+# tem o XDG_RUNTIME_DIR da fumaça ($work/run, escrito por extenso: o cleanup
+# roda também antes do export, e nunca pode pegar o serviço de verdade do
+# usuário pelo XDG_RUNTIME_DIR herdado), lido em /proc/<pid>/environ.
 hello_pids() {
     local dir args
-    [ -n "${XDG_RUNTIME_DIR:-}" ] || return 0
     for dir in /proc/[0-9]*; do
         [ -O "$dir" ] || continue
         mapfile -d '' -t args < "$dir/cmdline" 2> /dev/null || continue
         [ "${#args[@]}" = 2 ] && [ "${args[0]##*/}" = lucerna-hello ] && [ "${args[1]}" = serve ] || continue
-        tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" && echo "${dir#/proc/}"
+        tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$work/run" && echo "${dir#/proc/}"
     done
     return 0
 }
@@ -203,7 +204,7 @@ cleanup() {
     for pid in $(hello_pids); do
         stop_group "$pid"
     done
-    cp "$XDG_STATE_HOME/lucerna/hello/serve.log" "$out/hello.log" 2> /dev/null || true
+    cp "$work/state/lucerna/hello/serve.log" "$out/hello.log" 2> /dev/null || true
     stop_group "$lucernad_pid"
     stop_group "$web_pid"
     stop_group "$hypr_pid"
@@ -822,14 +823,18 @@ if ! wait_until 5 clip_current; then
     row "área de transferência pelo teclado" "a busca \"fumaca\" escolhe o texto ($text_id) em 5 s" "${chosen:-(nenhum)}"
     fail "depois de digitar \"fumaca\" no painel, o item escolhido não virou o texto ($text_id) em 5 s (veio \"$chosen\"; o texto chegou ao campo?)"
 fi
-shot "$out/shots/$(printf '%02d' "$n")-clipboard-teclado.png" || fail "o grim não capturou o painel com a busca: $(why $?)"
-vkey key Return || fail "o teclado virtual não mandou o Enter no painel da área de transferência: $(why $?)"
-# pasted_is: a seleção traz o texto; o último lido fica em $pasted.
+# pasted_is <texto>: a seleção traz o texto; o último lido fica em $pasted.
 pasted_is() {
     pasted=$(timeout "$CMD_TIMEOUT" lucernad-selecao ler text/plain 2> /dev/null || true)
-    [ "$pasted" = "olá da fumaça" ]
+    [ "$pasted" = "$1" ]
 }
-wait_until 5 pasted_is || true
+# Antes do Enter, a seleção é a outra cópia: a volta do texto vem do Enter.
+wait_until 5 pasted_is "texto qualquer" || true
+row "área de transferência pelo teclado" "a seleção antes do Enter é \"texto qualquer\"" "${pasted:-(nada)}"
+[ "$pasted" = "texto qualquer" ] || fail "antes do Enter no painel, a seleção devia ser \"texto qualquer\" (veio \"$pasted\"; veja selecao.log)"
+shot "$out/shots/$(printf '%02d' "$n")-clipboard-teclado.png" || fail "o grim não capturou o painel com a busca: $(why $?)"
+vkey key Return || fail "o teclado virtual não mandou o Enter no painel da área de transferência: $(why $?)"
+wait_until 5 pasted_is "olá da fumaça" || true
 row "área de transferência pelo teclado" "buscar \"fumaca\" e Enter devolve \"olá da fumaça\"" "${pasted:-(nada)}"
 [ "$pasted" = "olá da fumaça" ] || fail "depois de buscar \"fumaca\" e Enter no painel, a seleção não trouxe o texto em 5 s (veio \"$pasted\")"
 wait_until 5 panel_is "" || fail "o painel da área de transferência continuou aberto depois do Enter (o panels get trouxe \"$got\")"
