@@ -11,7 +11,7 @@ Clickable {
     property alias label: caption.text
     // Ativo, o ícone na cor de destaque (a 3:1 do contêiner) e o rótulo no
     // texto do contêiner.
-    property color foreground: active ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.text
+    property color foreground: active ? ThemeManager.colors.accentContainerText : ThemeManager.colors.text
     property color iconColor: active ? ThemeManager.colors.accentIcon : foreground
 
     implicitHeight: Math.max(glyph.implicitHeight, caption.implicitHeight) + ThemeManager.spacing.small

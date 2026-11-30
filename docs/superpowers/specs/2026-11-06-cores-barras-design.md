@@ -28,7 +28,7 @@ O usuário acha estranho o texto escuro (`accentText`) sobre o fundo cheio na co
 Em `ColorTokens`, com `Behavior` de cor como os outros:
 
 - `accentContainer`: o fundo das superfícies grandes ativas. Escuro: o destaque misturado ao `base`, na faixa do tom 30 do M3 (escuro, mas reconhecivelmente da cor do destaque). Claro: o destaque misturado ao `base`, na faixa do tom 90.
-- `onAccentContainer`: o texto sobre o contêiner. Parte de `text` (claro nos escuros, escuro nos claros) e garante ≥ 4.5:1; se não der, escurece/clareia o contêiner até dar.
+- `accentContainerText` (até 2026-11-30, `onAccentContainer`; o prefixo `on` colidia com o handler do `accentContainer` no qmllint 6.12.1, e o JSON ainda aceita o nome antigo): o texto sobre o contêiner. Parte de `text` (claro nos escuros, escuro nos claros) e garante ≥ 4.5:1; se não der, escurece/clareia o contêiner até dar.
 - `accentFill`: o preenchimento das barras, "um pouco mais suave que o destaque puro" (o destaque levemente misturado ao `surface`), mantendo ≥ 3:1 com o `track` para a barra se ler.
 - Uma função `container(c)` / `onContainer(c)` para fazer o mesmo com as cores de estado (`danger`, `success`, `warning`): pílula de gravação, cartão da bateria.
 - Os três tokens podem vir do JSON do tema (`colors.accentContainer` etc.), como o `track` já faz; sem eles, calculados. A proporção exata da mistura fica com o implementador, validada pelas capturas e pelos testes de contraste.
@@ -37,7 +37,7 @@ Em `ColorTokens`, com `Behavior` de cor como os outros:
 
 ## A regra
 
-- **Grande, com texto ou ícone por cima** → `accentContainer` + `onAccentContainer`, ícone em `accent`. Hover/pressionado escurecem ou clareiam o contêiner, nunca voltam ao accent cheio.
+- **Grande, com texto ou ícone por cima** → `accentContainer` + `accentContainerText`, ícone em `accent`. Hover/pressionado escurecem ou clareiam o contêiner, nunca voltam ao accent cheio.
 - **Pequeno, só indicador, sem texto** → continua `accent` cheio: ponto do workspace ativo, alça do `Switch`, sublinhado da aba, alças da captura, barra de tempo da notificação, blobs decorativos, gauges.
 - **Véus translúcidos do destaque com texto por cima** (ex.: `ClockButton.qml:16`, accent a 0.16 com `accentText`) → texto em `text`, não `accentText`.
 
@@ -75,7 +75,7 @@ Usos: central (volume, brilho, `InputPage.qml`), volume por app (`LevelRow.qml`,
 
 ## Testes e verificação
 
-- Unitários (`tests/*.test.js`, `ci/run.sh unit`, cobertura de 100% das funções no escopo): o cálculo de `accentContainer`, `onAccentContainer`, `accentFill`, `container()` e `onContainer()`; **para cada um dos 12 temas**, contraste ≥ 4.5 entre o texto e o contêiner (accent e as três cores de estado) e ≥ 3 entre `accentFill` e `track`; sobrescrita pelo JSON. A lógica do novo slider (snap, fração, teclado) testada como os atuais.
+- Unitários (`tests/*.test.js`, `ci/run.sh unit`, cobertura de 100% das funções no escopo): o cálculo de `accentContainer`, `accentContainerText`, `accentFill`, `container()` e `onContainer()`; **para cada um dos 12 temas**, contraste ≥ 4.5 entre o texto e o contêiner (accent e as três cores de estado) e ≥ 3 entre `accentFill` e `track`; sobrescrita pelo JSON. A lógica do novo slider (snap, fração, teclado) testada como os atuais.
 - `ci/run.sh lint`, `rules`, `smoke` passando.
 - **Capturas nos 12 temas** (os 2 claros e os 10 escuros) pelo `dev/test.sh` (comando `shot`): central com blocos ligados e desligados, volume mudo, volume por app, uma página de Configurações com slider, lançador com item selecionado, calendário. Comparar com as de antes.
 
