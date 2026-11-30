@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # repo e out vêm de quem carrega
+# shellcheck shell=bash disable=SC2154,SC2034 # repo e out vêm de quem carrega; os *_pid ficam para ele
 # Funções de passo e asserção dos roteiros com o shell rodando (a fumaça, e o
 # job hypr depois). Carregue depois do ci/lib.sh com:
 #   . "$repo/ci/steps.sh"
@@ -31,6 +31,14 @@
 #   set_config <json>
 #       Mescla o objeto no config.json do shell (em $XDG_STATE_HOME/quickshell),
 #       que vigia o arquivo e recarrega, e espera 1 s pelo recarregamento.
+#   start_session_bus
+#       Sobe um D-Bus de sessão próprio em $XDG_RUNTIME_DIR/bus (no grupo
+#       dbus_pid, log em $out/dbus.log) e exporta o DBUS_SESSION_BUS_ADDRESS
+#       e o PIPEWIRE_RUNTIME_DIR. Nunca o do host.
+#   start_audio
+#       O PipeWire e o WirePlumber próprios (pipewire_pid, wireplumber_pid),
+#       com os ci/audio/*.conf: sem os monitores de hardware, só o sink nulo
+#       lucerna-nulo, esperado até 10 s.
 #   config_value <chave>
 #       O valor JSON da chave no mesmo config.json ("null" se ela não está lá).
 
@@ -106,4 +114,44 @@ config_value() {
     file=$(find "$XDG_STATE_HOME/quickshell" -name config.json -print -quit)
     [ -n "$file" ] || fail "não achei o config.json do shell em $XDG_STATE_HOME/quickshell"
     python3 -I -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2])))' "$file" "$1"
+}
+
+start_session_bus() {
+    # O PIPEWIRE_REMOTE herdado sai: nada fala com o PipeWire do host.
+    unset PIPEWIRE_REMOTE
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+    setsid dbus-daemon --session --nofork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" > "$out/dbus.log" 2>&1 &
+    dbus_pid=$!
+    for _ in $(seq 50); do
+        [ -S "$XDG_RUNTIME_DIR/bus" ] && break
+        kill -0 "$dbus_pid" 2> /dev/null || break
+        sleep 0.2
+    done
+    if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
+        row "D-Bus de sessão" "socket em 10 s" "(não veio)"
+        fail "o dbus-daemon não abriu $XDG_RUNTIME_DIR/bus em 10 s (veja dbus.log)"
+    fi
+    row "D-Bus de sessão" "socket em 10 s" "bus"
+}
+
+start_audio() {
+    local sink=0
+    install -D -m 644 "$repo/ci/audio/pipewire.conf" "$XDG_CONFIG_HOME/pipewire/pipewire.conf.d/pipewire.conf"
+    install -D -m 644 "$repo/ci/audio/wireplumber.conf" "$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/wireplumber.conf"
+    setsid pipewire > "$out/pipewire.log" 2>&1 &
+    pipewire_pid=$!
+    setsid wireplumber > "$out/wireplumber.log" 2>&1 &
+    wireplumber_pid=$!
+    for _ in $(seq 50); do
+        if wpctl status 2> /dev/null | grep -q lucerna-nulo; then
+            sink=1
+            break
+        fi
+        sleep 0.2
+    done
+    if [ "$sink" = 0 ]; then
+        row "som isolado" "sink nulo em 10 s" "(não veio)"
+        fail "o sink lucerna-nulo não apareceu no wpctl status em 10 s (veja pipewire.log e wireplumber.log)"
+    fi
+    row "som isolado" "sink nulo em 10 s" "lucerna-nulo"
 }

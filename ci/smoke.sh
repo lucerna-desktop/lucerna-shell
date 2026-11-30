@@ -279,44 +279,11 @@ row "sway headless" "um socket wayland-*" "$socket"
 export WAYLAND_DISPLAY=$socket QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
 
 # O D-Bus de sessão, o PipeWire e o WirePlumber da fumaça, todos no
-# XDG_RUNTIME_DIR dela: o lucernad, o mpv e o shell usam o mesmo barramento
-# (o daemon acha o player pelo nome MPRIS) e o mesmo PipeWire. Nunca os do
-# host: o PIPEWIRE_REMOTE herdado sai, e o PipeWire próprio não tem os
-# monitores de hardware (o wireplumber.conf de ci/audio/), só o sink nulo.
-unset PIPEWIRE_REMOTE
-export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-setsid dbus-daemon --session --nofork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" > "$out/dbus.log" 2>&1 &
-dbus_pid=$!
-for _ in $(seq 50); do
-    [ -S "$XDG_RUNTIME_DIR/bus" ] && break
-    kill -0 "$dbus_pid" 2> /dev/null || break
-    sleep 0.2
-done
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    row "D-Bus de sessão" "socket em 10 s" "(não veio)"
-    fail "o dbus-daemon não abriu $XDG_RUNTIME_DIR/bus em 10 s (veja dbus.log)"
-fi
-row "D-Bus de sessão" "socket em 10 s" "bus"
-
-install -D -m 644 "$repo/ci/audio/pipewire.conf" "$XDG_CONFIG_HOME/pipewire/pipewire.conf.d/pipewire.conf"
-install -D -m 644 "$repo/ci/audio/wireplumber.conf" "$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/wireplumber.conf"
-setsid pipewire > "$out/pipewire.log" 2>&1 &
-pipewire_pid=$!
-setsid wireplumber > "$out/wireplumber.log" 2>&1 &
-wireplumber_pid=$!
-sink=0
-for _ in $(seq 50); do
-    if wpctl status 2> /dev/null | grep -q lucerna-nulo; then
-        sink=1
-        break
-    fi
-    sleep 0.2
-done
-if [ "$sink" = 0 ]; then
-    row "som isolado" "sink nulo em 10 s" "(não veio)"
-    fail "o sink lucerna-nulo não apareceu no wpctl status em 10 s (veja pipewire.log e wireplumber.log)"
-fi
-row "som isolado" "sink nulo em 10 s" "lucerna-nulo"
+# XDG_RUNTIME_DIR dela (o start_session_bus e o start_audio do ci/steps.sh):
+# o lucernad, o mpv e o shell usam o mesmo barramento (o daemon acha o player
+# pelo nome MPRIS) e o mesmo PipeWire.
+start_session_bus
+start_audio
 
 # O player: o mpv tocando sem fim 20 s de ruído rosa com título e artista (a
 # faixa que o servidor falso conhece: o lucernad não busca letra de faixa sem
