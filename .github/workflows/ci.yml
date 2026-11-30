@@ -1,5 +1,5 @@
 # CI do `lucerna-shell`: os quatro checks obrigatórios do main (lint, rules, unit,
-# smoke). Cada job só prepara o container (ci/setup.sh, como root) e chama o
+# smoke) e o hypr (o Hyprland de verdade, ainda não obrigatório). Cada job só prepara o container (ci/setup.sh, como root) e chama o
 # script do job (ci/run.sh, como usuário comum): a lógica fica em ci/ e roda
 # igual na máquina local (dev/ci.sh).
 name: CI
@@ -98,4 +98,67 @@ jobs:
         with:
           name: ${{ matrix.job }}
           path: ${{ env.CI_OUT }}/
+          if-no-files-found: ignore
+
+  # O Hyprland de verdade (camada 2 dos testes ponta a ponta, ci/hypr.sh), num
+  # contêiner com o card do vkms do runner. Sem `container:` no job: o
+  # modprobe roda no runner, e o contêiner sobe à mão com o --device. Fora dos
+  # checks obrigatórios do ruleset por enquanto (decisão do usuário); a falha
+  # aparece no PR. Roda só aqui (o dev/ci.sh não carrega módulo na máquina).
+  hypr:
+    name: hypr
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Semana (chave do cache)
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache do pacman
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pacman
+          key: pacman-hypr-${{ hashFiles('ci/packages/hypr.txt') }}-${{ steps.week.outputs.week }}
+          restore-keys: pacman-hypr-
+
+      - name: Cache do lucernad
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lucernad
+          key: lucernad-hypr-${{ hashFiles('dev/lucernad.rev', 'dev/lucernad.sh') }}
+
+      - name: vkms
+        run: |
+          if ! sudo modprobe vkms; then
+              sudo apt-get update -q
+              sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+              sudo modprobe vkms
+          fi
+
+      - name: Hyprland no contêiner
+        run: |
+          mapfile -t nodes < <(bash ci/vkms-card.sh)
+          devices=()
+          for node in "${nodes[@]}"; do devices+=(--device "$node"); done
+          mkdir -p "$RUNNER_TEMP/ci-out" "$RUNNER_TEMP/pacman" "$RUNNER_TEMP/lucernad"
+          docker run --rm "${devices[@]}" -e CI=true -e CI_OUT=/out -e GITHUB_WORKSPACE=/w \
+              -v "$PWD:/w" -v "$RUNNER_TEMP/ci-out:/out" \
+              -v "$RUNNER_TEMP/pacman:/var/cache/pacman/pkg" -v "$RUNNER_TEMP/lucernad:/opt/lucernad" \
+              -w /w archlinux:latest \
+              bash -c 'bash ci/setup.sh hypr && runuser -u "$(id -nu 1000)" -- env CI_OUT=/out bash ci/run.sh hypr'
+
+      - name: Resumo
+        if: always()
+        run: cat "$RUNNER_TEMP/ci-out/summary.md" >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
+
+      - name: Artefatos (sempre)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hypr
+          path: ${{ runner.temp }}/ci-out/
           if-no-files-found: ignore

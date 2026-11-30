@@ -7,7 +7,7 @@
 # dois worktrees rodarem ao mesmo tempo sem um derrubar o contêiner do outro.
 # Nenhum container de desenvolvimento (lucerna-dev, lucerna-polish) é tocado.
 #   dev/ci.sh                 os quatro: lint, rules, unit, smoke
-#   dev/ci.sh unit smoke      só esses
+#   dev/ci.sh unit smoke      só esses (o hypr, só no GitHub: precisa do vkms)
 #   dev/ci.sh shell [job]     um bash no container do job (padrão: lint), com o
 #                             repositório montado com escrita em /src; lá dentro,
 #                             `bash ci/run.sh <job>` roda o job com o ambiente limpo
@@ -71,6 +71,10 @@ failed=()
 for job in "${jobs[@]}"; do
     case "$job" in
         lint | rules | unit | smoke) ;;
+        hypr)
+            echo "o hypr roda só no CI do GitHub: precisa do vkms no kernel, e o dev/ci.sh não carrega módulo na máquina" >&2
+            exit 2
+            ;;
         *)
             echo "job desconhecido: $job (use lint, rules, unit, smoke ou shell)" >&2
             exit 2

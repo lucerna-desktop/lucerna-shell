@@ -1,0 +1,35 @@
+# Pacotes do job hypr (ci/setup.sh): a sessão Lucerna num Hyprland de verdade,
+# sobre o card do vkms do runner (llvmpipe, sem GPU), com o grim para as
+# capturas, o foot (o terminal da base) e o que o shell usa para desenhar.
+hyprland
+mesa
+foot
+grim
+quickshell
+qt6-declarative
+qt6-svg
+qt6-imageformats
+qt6-multimedia
+qt6-multimedia-ffmpeg
+python
+# O logind falso (ci/logind-fake.py, só o Gio).
+python-gobject
+dbus
+# O notify-send do lucerna-session; o pgrep/ps; o xkbcli do ci/vkey.py.
+libnotify
+procps-ng
+libxkbcommon
+ttf-material-symbols-variable
+noto-fonts
+tzdata
+# O som isolado, como na fumaça (ci/audio/).
+pipewire
+wireplumber
+# O lucernad (dev/lucernad.sh) é compilado aqui também; o módulo de espectro
+# liga na libpipewire (o bindgen dela precisa do clang e do pkgconf).
+rustup
+git
+gcc
+libpipewire
+clang
+pkgconf
