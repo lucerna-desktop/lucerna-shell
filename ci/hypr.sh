@@ -59,7 +59,9 @@ lucernad_pid=""
 logind_dir=""
 n=0
 
-# copy_logs: o session.log e os qs-*.log (sem cores) para $CI_OUT.
+# copy_logs: o session.log e os qs-*.log (sem cores) para $CI_OUT. O
+# supervisor guarda só os 5 últimos qs-*.log: a cópia vai também no começo de
+# cada fase e antes de cada queda, para o logcheck do fim ver todos.
 copy_logs() {
     local f
     cp "$work/state/lucerna/session.log" "$out/session.log" 2> /dev/null || true
@@ -240,6 +242,7 @@ active_ws() {
 # rodando o shell, que responde): uma queda da fase anterior não contamina.
 phase() {
     printf '\n### %s\n\n| Passo | Esperado | Veio |\n| --- | --- | --- |\n' "$1" >> "$summary"
+    copy_logs
     if ! wait_until 15 shell_up; then
         row "estado inicial" "supervised running e o shell respondendo" "${status:-(nada)}"
         fail "fase $1: o estado inicial não veio em 15 s (shell status \"$status\")"
@@ -380,6 +383,7 @@ kill_qs() {
     local old
     old=$(current_qs)
     [ -n "$old" ] || fail "não achei o pid do qs ($rt/qs.pid vazio)"
+    copy_logs
     kill -KILL "$old" 2> /dev/null || fail "não consegui matar o qs ($old)"
     wait_until 5 qs_gone "$old" || fail "o qs ($old) não saiu em 5 s depois do KILL"
     if [ "${1:-}" = volta ]; then
@@ -464,8 +468,13 @@ check_locked() {
 phase "bloqueio"
 logind_call LockSession > /dev/null || fail "o org.lucerna.Test.LockSession falhou"
 check_locked true "LockSession bloqueia"
-hint=$(logind_status 's["lockedHint"]') || true
-row "LockSession bloqueia" "o LockedHint ligado" "${hint:-(sem resposta)}"
+# O LockedHint vem depois do isLocked: com a tela de bloqueio desenhada.
+hint_on() {
+    hint=$(logind_status 's["lockedHint"]' || true)
+    [ "$hint" = true ]
+}
+wait_until 5 hint_on || true
+row "LockSession bloqueia" "o LockedHint ligado em 5 s" "${hint:-(sem resposta)}"
 [ "$hint" = true ] || fail "bloqueio: o shell bloqueou sem ligar o LockedHint (veio \"$hint\")"
 shot_n bloqueio
 logind_call UnlockSession > /dev/null || fail "o org.lucerna.Test.UnlockSession falhou"
