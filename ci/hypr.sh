@@ -360,6 +360,91 @@ keys_foot super+q 0 "a sessão segue: Super+Q"
 rm -f "$user_lua"
 timeout "$CMD_TIMEOUT" hyprctl reload > /dev/null || fail "o hyprctl reload (sem o erro) falhou: $(why $?)"
 wait_until 5 shell_ready || fail "o shell não respondeu depois do reload sem o erro"
+
+# Fase "supervisor": as quedas do shell (o qs morto com KILL, pelo pid que o
+# supervisor gravou). Uma queda volta sozinha com o aviso; a 4ª na janela
+# leva ao modo de segurança (as pausas encurtadas pelo LUCERNA_CRASH_DELAYS);
+# duas nele, à tela de emergência; o shell start volta ao normal. Com o shell
+# parado, os atalhos que ele aplicou ficam no Hyprland, e o Ctrl+Alt+Delete
+# abre a emergência.
+# qs_gone <pid>: o processo saiu.
+qs_gone() { ! kill -0 "$1" 2> /dev/null; }
+# qs_back <pid antigo>: um qs novo gravado e o shell respondendo.
+qs_back() {
+    local p
+    p=$(current_qs)
+    [ -n "$p" ] && [ "$p" != "$1" ] && shell_ready
+}
+# kill_qs [volta]: KILL no qs do supervisor; com "volta", espera o novo (15 s).
+kill_qs() {
+    local old
+    old=$(current_qs)
+    [ -n "$old" ] || fail "não achei o pid do qs ($rt/qs.pid vazio)"
+    kill -KILL "$old" 2> /dev/null || fail "não consegui matar o qs ($old)"
+    wait_until 5 qs_gone "$old" || fail "o qs ($old) não saiu em 5 s depois do KILL"
+    if [ "${1:-}" = volta ]; then
+        wait_until 15 qs_back "$old" || fail "o shell não voltou em 15 s depois da queda (shell status \"$(shell_status)\")"
+    fi
+}
+# crash_noticed: o aviso da queda (uma notificação) e o crash.json apagado.
+crash_noticed() {
+    noticed=$(ipc notifications count 2> /dev/null || true)
+    [ "${noticed:-0}" -ge 1 ] 2> /dev/null && [ ! -e "$rt/crash.json" ]
+}
+# emergency_up: a tela de emergência viva (o pid dela com o qs -p).
+emergency_up() {
+    local p
+    read -r p < "$rt/emergency.pid" 2> /dev/null || return 1
+    [[ $(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null) == *"qs -p "*emergency* ]]
+}
+phase "supervisor"
+kill_qs volta
+wait_until 10 crash_noticed || true
+row "queda simples" "volta sozinho com o aviso (notificação, crash.json apagado) em 10 s" "${noticed:-0} notificação(ões)"
+crash_noticed || fail "o shell voltou, mas sem o aviso da queda em 10 s (${noticed:-0} notificações; crash.json $([ -e "$rt/crash.json" ] && echo ficou || echo saiu))"
+kill_qs volta
+kill_qs volta
+kill_qs volta
+wait_until 15 status_is "supervised safe" || true
+row "4ª queda em 60 s" "supervised safe em 15 s" "${status:-(nada)}"
+[ "$status" = "supervised safe" ] || fail "depois da 4ª queda, o shell status é \"$status\"; o esperado era o modo de segurança"
+kill_qs volta
+kill_qs
+wait_until 15 status_is "supervised emergency" || true
+wait_until 15 emergency_up || true
+row "2 quedas no modo de segurança" "supervised emergency e a tela de emergência em 15 s" "${status:-(nada)}"
+if [ "$status" != "supervised emergency" ] || ! emergency_up; then
+    if emergency_up; then emergency="aberta"; else emergency="não abriu"; fi
+    fail "depois de duas quedas no modo de segurança, o shell status é \"$status\" e a emergência $emergency"
+fi
+shot_n emergencia
+emergency_pid=$(cat "$rt/emergency.pid")
+lucerna-session shell start || fail "o lucerna-session shell start falhou"
+wait_until 15 shell_up || true
+row "shell start" "supervised running e respondendo em 15 s" "${status:-(nada)}"
+shell_up || fail "depois do shell start, o shell não voltou ao normal em 15 s (\"$status\")"
+wait_until 5 qs_gone "$emergency_pid" || fail "o shell voltou, mas a emergência ($emergency_pid) continuou aberta"
+row "shell start" "a emergência fechada" "sim"
+lucerna-session shell stop || fail "o lucerna-session shell stop falhou"
+wait_until 10 status_is "supervised held" || true
+row "shell stop" "supervised held em 10 s" "${status:-(nada)}"
+[ "$status" = "supervised held" ] || fail "depois do shell stop, o shell status é \"$status\""
+keys_foot super+Return 1 "shell parado: os atalhos ficam (Super+Return)"
+keys_foot super+q 0 "shell parado: Super+Q"
+vkey key ctrl+alt+Delete || fail "o teclado virtual não mandou ctrl+alt+Delete: $(why $?)"
+power_emergency() {
+    grep -qF "Ctrl+Alt+Delete: o shell não respondeu; a tela de emergência" "$session_log" && emergency_up
+}
+wait_until 10 power_emergency || true
+row "Ctrl+Alt+Delete sem o shell" "a emergência de energia em 10 s" "$(power_emergency && echo aberta || echo '(não abriu)')"
+power_emergency || fail "o Ctrl+Alt+Delete com o shell parado não abriu a tela de emergência em 10 s (veja session.log)"
+shot_n ctrl-alt-del
+emergency_pid=$(cat "$rt/emergency.pid")
+kill -TERM "$emergency_pid" 2> /dev/null || true
+wait_until 5 qs_gone "$emergency_pid" || fail "a emergência ($emergency_pid) não saiu com o TERM"
+lucerna-session shell start || fail "o lucerna-session shell start falhou"
+wait_until 15 shell_up || fail "depois do shell start, o shell não voltou em 15 s (\"$status\")"
+row "shell start" "supervised running e respondendo em 15 s" "$status"
 # --- fim das fases ---
 
 timeout "$CMD_TIMEOUT" lucerna-session logout > /dev/null 2>&1 || fail "o lucerna-session logout falhou"
