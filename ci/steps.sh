@@ -24,6 +24,9 @@
 #       O `qs ipc call` do shell, a captura (grim) e o teclado virtual
 #       (ci/vkey.py), todos com o timeout: um shell ou compositor travado não
 #       deixa o job parado até o limite do workflow, sem diagnóstico.
+#   wait_until <segundos> <comando...>
+#       Repete o comando a cada 0,2 s até ele passar (código 0) ou o prazo
+#       acabar (código 1). A espera é pela condição, nunca um sleep fixo.
 #   set_config <json>
 #       Mescla o objeto no config.json do shell (em $XDG_STATE_HOME/quickshell),
 #       que vigia o arquivo e recarrega, e espera 1 s pelo recarregamento.
@@ -72,6 +75,16 @@ stop_group() {
 ipc() { timeout "$CMD_TIMEOUT" qs -c lucerna ipc call "$@"; }
 shot() { timeout "$CMD_TIMEOUT" grim "$1"; }
 vkey() { timeout "$CMD_TIMEOUT" python3 -I "$repo/ci/vkey.py" "$@"; }
+
+wait_until() {
+    local tries=$(($1 * 5))
+    shift
+    for _ in $(seq "$tries"); do
+        "$@" && return 0
+        sleep 0.2
+    done
+    return 1
+}
 
 set_config() {
     local file

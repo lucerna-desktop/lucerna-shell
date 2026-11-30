@@ -65,6 +65,10 @@
 # hyprland.lua da pessoa, dentro da sessão Lucerna) precisa sair sozinho em
 # 10 s, com código 0 e a linha "este qs sai" no log dele, sem derrubar o shell
 # da fumaça.
+# Fluxos com o teclado virtual (ci/vkey.py) e o ponteiro virtual
+# (ci/vclick.py), conferindo o efeito e não só o painel aberto: o lançador
+# aberto, "fumaca" digitado e Enter rodam o app de teste (um .desktop na raiz
+# de dados da fumaça que cria um arquivo) e fecham o lançador.
 # O som nunca alcança um alto-falante: o PipeWire da fumaça é próprio, sem os
 # monitores de hardware, e o mpv toca só no sink nulo. A unidade roda de novo
 # numa cópia separada (unit_suites e unit_run, do ci/lib.sh), e a cobertura de
@@ -96,6 +100,8 @@
 # com código diferente de 0, `panels get` diferente do esperado, painel que não
 # fecha, shell que cai (inclusive no repouso de 5 s depois do último passo),
 # o qs sem supervisor na sessão Lucerna que não sai em 10 s com a linha no log,
+# os fluxos pelo teclado e pelo mouse (o lançador que não abre, o app de teste
+# que não roda ou o lançador que não fecha, cada um em 5 s),
 # shell que não encerra limpo com `qs kill` (código 0 em 10 s), aviso ou erro
 # fora do ci/tolerated.txt no log final (conferido depois do encerramento), a
 # unidade da cópia separada que falha e todo `ipc call` ou grim que passa de
@@ -197,8 +203,14 @@ on_fail() {
     fi
 }
 
-export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
+export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data"
 install -d -m 700 "$XDG_RUNTIME_DIR"
+# O app de teste do fluxo do lançador: um .desktop na raiz de dados da fumaça
+# que só cria $work/app-rodou (o caminho vai por extenso: o Exec não expande
+# variáveis). O shell lê os .desktop ao subir.
+mkdir -p "$XDG_DATA_HOME/applications"
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Teste da Fumaça' "Exec=touch $work/app-rodou" \
+    > "$XDG_DATA_HOME/applications/lucerna-teste-fumaca.desktop"
 cfg="$XDG_CONFIG_HOME/quickshell/lucerna"
 copy_repo "$cfg" || fail "não consegui copiar o repositório para a pasta de configuração do shell"
 # Com --all, toda função de todos os .qml precisa estar no padrão
@@ -435,6 +447,36 @@ step launcher panels open launcher
 # Nome que já foi painel (a barra lateral saiu): o IPC ignora e nada abre.
 step "" panels open sidebar
 step launcher launcher open files ""
+
+# Fluxo do lançador pelo teclado: abrir, digitar o nome do app de teste,
+# Enter; o app precisa rodar (o $work/app-rodou) e o lançador, fechar. O
+# teclado virtual (ci/vkey.py) só digita depois de o panels get confirmar o
+# lançador aberto: o foco do teclado vem com ele.
+# panel_is <nome>: o panels get é o nome ("" = nenhum); o último fica em $got.
+panel_is() {
+    got=$(ipc panels get) || fail "ipc call panels get falhou: $(why $?)"
+    [ "$got" = "$1" ]
+}
+n=$((n + 1))
+ipc panels open launcher > /dev/null || fail "ipc call panels open launcher falhou: $(why $?)"
+if ! wait_until 5 panel_is launcher; then
+    row "lançador pelo teclado" "aberto em 5 s" "${got:-(nenhum)}"
+    fail "o lançador não abriu em 5 s (o panels get trouxe \"$got\")"
+fi
+vkey type fumaca || fail "o teclado virtual não digitou \"fumaca\" no lançador: $(why $?)"
+shot "$out/shots/$(printf '%02d' "$n")-lancador-teclado.png" || fail "o grim não capturou o lançador com a busca: $(why $?)"
+vkey key Return || fail "o teclado virtual não mandou o Enter no lançador: $(why $?)"
+if wait_until 5 test -e "$work/app-rodou"; then
+    row "lançador pelo teclado" "o app de teste rodou em 5 s" "app-rodou"
+else
+    row "lançador pelo teclado" "o app de teste rodou em 5 s" "(não rodou)"
+    fail "o app de teste não rodou em 5 s depois de digitar \"fumaca\" e Enter (veja a captura $(printf '%02d' "$n")-lancador-teclado.png: o texto chegou ao campo?)"
+fi
+wait_until 5 panel_is "" || true
+row "lançador pelo teclado" "fechado depois do Enter" "${got:-(nenhum)}"
+[ -z "$got" ] || fail "o lançador continuou aberto depois do Enter (o panels get trouxe \"$got\")"
+alive || fail "o shell caiu no fluxo do lançador pelo teclado"
+
 for tab in overview media performance weather; do
     step dashboard dashboard open "$tab"
 done
