@@ -65,6 +65,15 @@ jobs:
           path: /opt/lucernad
           key: lucernad-${{ hashFiles('dev/lucernad.rev', 'dev/lucernad.sh') }}
 
+      # O lucerna-hello compilado pelo dev/lucerna-sdk.sh, pela revisão fixa:
+      # só recompila quando dev/lucerna-sdk.rev ou o script mudam.
+      - name: Cache do lucerna-hello (fumaça)
+        if: matrix.job == 'smoke'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/lucerna-sdk
+          key: lucerna-sdk-${{ hashFiles('dev/lucerna-sdk.rev', 'dev/lucerna-sdk.sh') }}
+
       - name: Preparar o container
         run: bash ci/setup.sh "$JOB"
 

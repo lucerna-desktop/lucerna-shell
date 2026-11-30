@@ -3,7 +3,7 @@
 # sistema, instala ci/packages/<job>.txt e garante um usuário comum (uid
 # $CI_UID, 1000 por padrão) para rodar os checks. No smoke, tira a capability
 # do sway: no container, sem isso, o exec falha com "Operation not permitted",
-# e compila o lucernad (dev/lucernad.sh).
+# e compila o lucernad (dev/lucernad.sh) e o lucerna-hello (dev/lucerna-sdk.sh).
 # No fim, limpa do cache do pacman o que não está instalado (o cache é guardado
 # entre execuções, no GitHub e no volume do dev/ci.sh, e não pode crescer sem
 # limite).
@@ -35,6 +35,11 @@ if [ "$job" = smoke ]; then
     bash "$here/../dev/lucernad.sh" "$(cat "$here/../dev/lucernad.rev")" /opt/lucernad
     ln -sf /opt/lucernad/bin/lucernad /usr/local/bin/lucernad
     ln -sf /opt/lucernad/bin/lucernad-selecao /usr/local/bin/lucernad-selecao
+    # O lucerna-hello (o app de exemplo do SDK) na revisão de
+    # dev/lucerna-sdk.rev, em cache como o lucernad (o volume
+    # lucerna-ci-sdk-<rev> no dev/ci.sh).
+    bash "$here/../dev/lucerna-sdk.sh" "$(cat "$here/../dev/lucerna-sdk.rev")" /opt/lucerna-sdk
+    ln -sf /opt/lucerna-sdk/bin/lucerna-hello /usr/local/bin/lucerna-hello
 fi
 
 # O checkout do GitHub é do root; o usuário comum só precisa ler.

@@ -73,6 +73,12 @@
 # e Enter põem o texto de volta na seleção; na central, o clique no tile Não
 # perturbe (no centro que o `ipc call controls tileCenter dnd` devolve) liga a
 # preferência no config.json, e o segundo a desliga.
+# Antes da fase "lucernad fora", a fase "lucerna-hello": o app de exemplo do
+# lucerna-sdk (compilado na revisão de dev/lucerna-sdk.rev, com o manifesto na
+# raiz de apps da fumaça) roda junto do shell e do lucernad; o `lucerna-hello
+# add 3` leva o contador a 3 e o `reset` o volta a 0 (5 s cada), conferidos
+# pelo `lucerna-hello --json status`. O item na barra fica para quando o shell
+# servir o shell.sock.
 # O som nunca alcança um alto-falante: o PipeWire da fumaça é próprio, sem os
 # monitores de hardware, e o mpv toca só no sink nulo. A unidade roda de novo
 # numa cópia separada (unit_suites e unit_run, do ci/lib.sh), e a cobertura de
@@ -108,13 +114,16 @@
 # que não roda ou o lançador que não fecha; a busca do painel da área de
 # transferência que não escolhe o texto ou o Enter que não o põe na seleção;
 # o tile Não perturbe que não para à mostra ou o clique que não muda o
-# doNotDisturb, cada um em 5 s),
+# doNotDisturb, cada um em 5 s), o lucerna-hello (o add ou o reset que
+# falham ou não levam o contador a 3 e a 0 em 5 s, o lucernad que para de
+# responder com ele rodando),
 # shell que não encerra limpo com `qs kill` (código 0 em 10 s), aviso ou erro
 # fora do ci/tolerated.txt no log final (conferido depois do encerramento), a
 # unidade da cópia separada que falha e todo `ipc call` ou grim que passa de
 # 10 s (timeout, com o fim do shell.log na saída).
 #
 # Só encerra os próprios processos (os grupos do shell, dos lucernad-selecao,
+# do serviço do lucerna-hello (achado pelo XDG_RUNTIME_DIR da fumaça),
 # do mpv, do lucernad, dos servidores falsos, do WirePlumber, do PipeWire, do D-Bus e
 # do sway, por PID), nunca por nome:
 # rodada fora do container, não derruba a sessão do usuário.
@@ -126,7 +135,7 @@
 #
 # Saída em $CI_OUT: shell.log, sway.log, dbus.log, pipewire.log,
 # wireplumber.log, mpv.log, web-fake.log, hypr-fake.log, lucernad.log,
-# kill.log, logind-fake.log, unit-smoke.log, shots/NN-<passo>.png, coverage.md e summary.md (tabela passo, esperado, veio).
+# kill.log, logind-fake.log, hello.log, unit-smoke.log, shots/NN-<passo>.png, coverage.md e summary.md (tabela passo, esperado, veio).
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -167,6 +176,19 @@ clean_log() {
         sed 's/\x1b\[[0-9;]*m//g' "$work/raw.log" > "$out/shell.log"
     fi
 }
+# hello_pids: os PIDs do `lucerna-hello serve` deste usuário cujo ambiente
+# tem o XDG_RUNTIME_DIR da fumaça (lido em /proc/<pid>/environ).
+hello_pids() {
+    local dir args
+    [ -n "${XDG_RUNTIME_DIR:-}" ] || return 0
+    for dir in /proc/[0-9]*; do
+        [ -O "$dir" ] || continue
+        mapfile -d '' -t args < "$dir/cmdline" 2> /dev/null || continue
+        [ "${#args[@]}" = 2 ] && [ "${args[0]##*/}" = lucerna-hello ] && [ "${args[1]}" = serve ] || continue
+        tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" && echo "${dir#/proc/}"
+    done
+    return 0
+}
 # shellcheck disable=SC2329 # chamada pelo trap
 cleanup() {
     stop_group "$qs_pid"
@@ -175,6 +197,13 @@ cleanup() {
         stop_group "$pid"
     done
     stop_group "$mpv_pid"
+    # O serviço do lucerna-hello sobe pela CLI, fora dos grupos da fumaça
+    # (num grupo próprio): encerrado pelo PID, só o `lucerna-hello serve`
+    # deste usuário com o XDG_RUNTIME_DIR da fumaça, nunca por nome solto.
+    for pid in $(hello_pids); do
+        stop_group "$pid"
+    done
+    cp "$XDG_STATE_HOME/lucerna/hello/serve.log" "$out/hello.log" 2> /dev/null || true
     stop_group "$lucernad_pid"
     stop_group "$web_pid"
     stop_group "$hypr_pid"
@@ -1008,6 +1037,40 @@ for source in "/lrclib/api/get?" "/forecast/v1/forecast?" "/geocoding/v1/search?
         || fail "o log do servidor falso não tem nenhum pedido GET $source (veja web-fake.log)"
 done
 row "rede" "um pedido de cada fonte no servidor falso" "$(grep -c '"GET ' "$out/web-fake.log") pedido(s)"
+
+# Fase "lucerna-hello": o app de exemplo do SDK (dev/lucerna-sdk.sh, na
+# revisão de dev/lucerna-sdk.rev) roda junto do shell e do lucernad, com o
+# manifesto na raiz de apps da fumaça. Sem systemd, a CLI sobe o serviço
+# sozinha (o log em $XDG_STATE_HOME/lucerna/hello/serve.log). Confere pela
+# linha de comando: o contador vai a 3 e volta a 0, sem derrubar o shell nem
+# o lucernad. O item `counter` na barra fica de fora por enquanto: o shell
+# ainda não serve o shell.sock (o lado dele do protocolo dos apps; ver as
+# Pendências, "Host de painéis dos apps").
+install -D -m 644 /opt/lucerna-sdk/share/lucerna/apps/hello.json "$XDG_DATA_HOME/lucerna/apps/hello.json" \
+    || fail "não consegui instalar o manifesto do lucerna-hello em $XDG_DATA_HOME/lucerna/apps"
+# hello_is <valor>: o value do tópico counter no `lucerna-hello --json status`
+# (um objeto JSON, uma chave por tópico); o último fica em $hello.
+hello_is() {
+    hello=$(timeout "$CMD_TIMEOUT" lucerna-hello --json status 2> /dev/null | python3 -I -c '
+import json, sys
+try:
+    print(json.load(sys.stdin)["counter"]["value"])
+except (ValueError, KeyError, TypeError):
+    pass
+' || true)
+    [ "$hello" = "$1" ]
+}
+timeout "$CMD_TIMEOUT" lucerna-hello add 3 > /dev/null || fail "o lucerna-hello add 3 falhou: $(why $?) (veja hello.log)"
+wait_until 5 hello_is 3 || true
+row "lucerna-hello" "add 3: contador 3 em 5 s" "${hello:-(sem resposta)}"
+[ "$hello" = 3 ] || fail "depois do lucerna-hello add 3, o contador não chegou a 3 em 5 s (veio \"$hello\"; veja hello.log)"
+alive || fail "o shell caiu com o lucerna-hello rodando"
+timeout "$CMD_TIMEOUT" lucernad --json status > /dev/null || fail "o lucernad parou de responder com o lucerna-hello rodando: $(why $?)"
+row "lucerna-hello" "shell, lucernad e hello juntos" "os três respondem"
+timeout "$CMD_TIMEOUT" lucerna-hello reset > /dev/null || fail "o lucerna-hello reset falhou: $(why $?) (veja hello.log)"
+wait_until 5 hello_is 0 || true
+row "lucerna-hello" "reset: contador 0 em 5 s" "${hello:-(sem resposta)}"
+[ "$hello" = 0 ] || fail "depois do lucerna-hello reset, o contador não voltou a 0 em 5 s (veio \"$hello\"; veja hello.log)"
 
 # Fase "lucernad fora": o daemon para, o shell nota e as abas que leem dele
 # mostram o "indisponível" (as capturas desses quatro passos).
