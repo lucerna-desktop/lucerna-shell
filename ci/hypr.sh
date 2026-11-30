@@ -79,6 +79,7 @@ own_pids() {
     for dir in /proc/[0-9]*; do
         [ -O "$dir" ] || continue
         [ "${dir#/proc/}" = "$$" ] && continue
+        [ -r "$dir/environ" ] || continue
         tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$work/run" && echo "${dir#/proc/}"
     done
     return 0
@@ -324,6 +325,17 @@ if ! wait_until 10 grep -qF '"SUPER + y"' "$settings"; then
     fail "o shell não gravou o atalho editado (SUPER + y) no settings.lua em 10 s"
 fi
 row "atalho editado" "SUPER + y no settings.lua em 10 s" "SUPER + y"
+# O shell manda o bind ao Hyprland e grava o arquivo por caminhos separados:
+# a tecla só vai depois de o bind valer no próprio Hyprland.
+# super_y_bound: há um bind Super+Y no `hyprctl binds -j`.
+super_y_bound() {
+    timeout "$CMD_TIMEOUT" hyprctl binds -j 2> /dev/null | python3 -I -c '
+import json, sys
+binds = json.load(sys.stdin)
+sys.exit(0 if any(str(b.get("key", "")).lower() == "y" and b.get("modmask") == 64 for b in binds) else 1)'
+}
+wait_until 10 super_y_bound || fail "o bind Super+Y não apareceu no hyprctl binds em 10 s (o settings.lua já o tinha)"
+row "atalho editado" "o bind Super+Y no Hyprland em 10 s" "sim"
 keys_foot super+y 1 "atalho editado: Super+Y abre o terminal"
 vkey key super+Return || fail "o teclado virtual não mandou super+Return: $(why $?)"
 # Aqui a espera fixa é o critério: "nada aconteceu" em 2 s.
@@ -338,12 +350,14 @@ no_edited() { ! grep -qF '"SUPER + y"' "$settings"; }
 if ! wait_until 10 no_edited; then
     fail "o atalho editado (SUPER + y) não saiu do settings.lua em 10 s"
 fi
+super_y_unbound() { ! super_y_bound; }
+wait_until 10 super_y_unbound || fail "o bind Super+Y continuou no hyprctl binds 10 s depois de o atalho voltar ao padrão"
 keys_foot super+Return 1 "atalhos de volta: Super+Return"
 keys_foot super+q 0 "atalhos de volta: Super+Q"
 
-# Fase "config Lua": um erro no hyprland.lua do usuário vira aviso (a linha
-# "Lucerna: erro em <caminho>" no session.log e a notificação do Hyprland) e a
-# sessão segue, com os atalhos.
+# Fase "config Lua": um erro no hyprland.lua do usuário vira aviso (conferido
+# pela linha "Lucerna: erro em <caminho>" no session.log; a notificação do
+# Hyprland só aparece na captura) e a sessão segue, com os atalhos.
 phase "config Lua"
 user_lua="$XDG_CONFIG_HOME/hypr/hyprland.lua"
 mkdir -p "${user_lua%/*}"
@@ -390,7 +404,9 @@ kill_qs() {
         wait_until 15 qs_back "$old" || fail "o shell não voltou em 15 s depois da queda (shell status \"$(shell_status)\")"
     fi
 }
-# crash_noticed: o aviso da queda (uma notificação) e o crash.json apagado.
+# crash_noticed: o shell novo consumiu o crash.json (ele o apaga depois de
+# avisar) e tem ao menos uma notificação. O critério forte é o crash.json
+# consumido; a contagem não separa o aviso da queda de outra notificação.
 crash_noticed() {
     noticed=$(ipc notifications count 2> /dev/null || true)
     [ "${noticed:-0}" -ge 1 ] 2> /dev/null && [ ! -e "$rt/crash.json" ]
@@ -490,10 +506,22 @@ kill_qs volta
 check_locked true "o shell reerguido volta bloqueado" 15
 lucerna-session shell stop || fail "o lucerna-session shell stop falhou"
 wait_until 10 status_is "supervised held" || fail "depois do shell stop, o shell status é \"$status\""
-timeout "$CMD_TIMEOUT" lucerna-session unlock; code=$?
+# Com o shell parado bloqueado, o Hyprland fica com a tela de bloqueio caída:
+# os binds não agem. O efeito do unlock é conferido no próprio Hyprland (o
+# código 0 e a marca vazia não bastam: o hyprctl eval pode sair 0 com um erro
+# no Lua). Aqui a espera fixa é o critério de "nada aconteceu" em 2 s.
+vkey key super+Return || fail "o teclado virtual não mandou super+Return: $(why $?)"
+sleep 2
+foot=$(clients foot)
+row "tela de bloqueio caída" "Super+Return não abre o terminal em 2 s" "$foot janela(s)"
+[ "$foot" = 0 ] || fail "com o shell parado bloqueado, o Super+Return abriu o terminal: o Hyprland não estava bloqueado"
+code=0
+timeout "$CMD_TIMEOUT" lucerna-session unlock || code=$?
 row "unlock do TTY" "código 0 e a marca do bloqueio vazia" "código $code, marca: $(cat "$rt/locked" 2> /dev/null || true)"
 [ "$code" = 0 ] || fail "o lucerna-session unlock saiu com código $code (veja session.log)"
 [ ! -s "$rt/locked" ] || fail "depois do lucerna-session unlock com o shell parado, a marca $rt/locked continuou"
+keys_foot super+Return 1 "unlock do TTY: o Hyprland solta a tela (Super+Return)"
+keys_foot super+q 0 "unlock do TTY: Super+Q"
 lucerna-session shell start || fail "o lucerna-session shell start falhou"
 wait_until 15 shell_up || fail "depois do shell start, o shell não voltou em 15 s (\"$status\")"
 check_locked false "o shell volta desbloqueado"
