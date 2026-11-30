@@ -40,6 +40,10 @@
 # vale também para o job hypr: lá, conferir se o aviso aparece.
 ^WARN qt\.qpa\.wayland: Ignoring unexpected wl_keyboard\.leave event\. wl_surface argument does not match the current focus This is most likely a compositor bug$
 
+# No job hypr (o Hyprland de verdade, XDG_CURRENT_DESKTOP=Hyprland), o Qt
+# tenta se registrar no portal (xdg-desktop-portal), que o contêiner não tem.
+^WARN qt\.qpa\.services: Failed to register with host portal QDBusError\("org\.freedesktop\.DBus\.Error\.ServiceUnknown", "The name org\.freedesktop\.portal\.Desktop was not provided by any \.service files"\)$
+
 # Sem D-Bus do sistema no container: rede, bateria, perfis de energia e
 # Bluetooth ficam de fora (o D-Bus de sessão da fumaça não tem esses
 # serviços).
