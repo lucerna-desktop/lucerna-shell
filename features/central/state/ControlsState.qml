@@ -98,4 +98,36 @@ Singleton {
     function openSettings(): void {
         Panels.open("settings");
     }
+
+    // Os tiles desenhados, para os testes clicarem no tile de verdade, sem
+    // ponto fixo da tela (que mudaria com o layout): cada Tile do painel de
+    // Ações entra ao nascer e sai ao ser destruído (com `tileId`, `screen`,
+    // `clipArea`, o tamanho e o mapToItem do item). Só o tileCenter lê a lista.
+    property var tileViews: []
+
+    function addTileView(view: var): void {
+        tileViews = tileViews.concat([view]);
+    }
+
+    function removeTileView(view: var): void {
+        tileViews = tileViews.filter(v => v !== view);
+    }
+
+    // O centro do tile `id` à mostra na tela dada, "x y" em pixels lógicos da
+    // área das saídas (a janela da central cobre a tela, a partir de x e y
+    // dela); "" se ele não está à mostra lá, ou se o centro cai fora da área
+    // visível do painel (`clipArea`, o corte da rolagem): o clique erraria.
+    function tileCenter(id: string, screen: var): string {
+        const view = tileViews.find(v => v.visible && v.tileId === id && v.screen === screen);
+        if (!view || !screen)
+            return "";
+        const area = view.clipArea;
+        if (area) {
+            const c = view.mapToItem(area, view.width / 2, view.height / 2);
+            if (c.x < 0 || c.y < 0 || c.x > area.width || c.y > area.height)
+                return "";
+        }
+        const p = view.mapToItem(null, view.width / 2, view.height / 2);
+        return `${Math.round(p.x + (screen.x ?? 0))} ${Math.round(p.y + (screen.y ?? 0))}`;
+    }
 }

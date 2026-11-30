@@ -5,7 +5,7 @@
 # dev/ci.sh passa no GitHub, e vice-versa. A limpeza é guardada por um
 # argumento interno (--inner), não por uma variável de ambiente: uma variável
 # herdada com o mesmo nome pularia a limpeza sem que ninguém pedisse.
-#   ci/run.sh <lint|rules|unit|smoke>
+#   ci/run.sh <lint|rules|unit|smoke|hypr>
 set -euo pipefail
 
 if [ "${1:-}" = --inner ]; then
@@ -17,9 +17,9 @@ else
 fi
 
 case "$job" in
-    lint | rules | unit | smoke) ;;
+    lint | rules | unit | smoke | hypr) ;;
     *)
-        echo "uso: ci/run.sh <lint|rules|unit|smoke>" >&2
+        echo "uso: ci/run.sh <lint|rules|unit|smoke|hypr>" >&2
         exit 2
         ;;
 esac
@@ -53,4 +53,5 @@ case "$job" in
         ;;
     unit) exec bash ci/unit.sh ;;
     smoke) exec bash ci/smoke.sh ;;
+    hypr) exec bash ci/hypr.sh ;;
 esac

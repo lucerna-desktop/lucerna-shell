@@ -65,6 +65,20 @@
 # hyprland.lua da pessoa, dentro da sessão Lucerna) precisa sair sozinho em
 # 10 s, com código 0 e a linha "este qs sai" no log dele, sem derrubar o shell
 # da fumaça.
+# Fluxos com o teclado virtual (ci/vkey.py) e o ponteiro virtual
+# (ci/vclick.py), conferindo o efeito e não só o painel aberto: o lançador
+# aberto, "fumaca" digitado e Enter rodam o app de teste (um .desktop na raiz
+# de dados da fumaça que cria um arquivo) e fecham o lançador; com outra
+# cópia por cima, o painel da área de transferência aberto, "fumaca" digitado
+# e Enter põem o texto de volta na seleção; na central, o clique no tile Não
+# perturbe (no centro que o `ipc call controls tileCenter dnd` devolve) liga a
+# preferência no config.json, e o segundo a desliga.
+# Antes da fase "lucernad fora", a fase "lucerna-hello": o app de exemplo do
+# lucerna-sdk (compilado na revisão de dev/lucerna-sdk.rev, com o manifesto na
+# raiz de apps da fumaça) roda junto do shell e do lucernad; o `lucerna-hello
+# add 3` leva o contador a 3 e o `reset` o volta a 0 (5 s cada), conferidos
+# pelo `lucerna-hello --json status`. O item na barra fica para quando o shell
+# servir o shell.sock.
 # O som nunca alcança um alto-falante: o PipeWire da fumaça é próprio, sem os
 # monitores de hardware, e o mpv toca só no sink nulo. A unidade roda de novo
 # numa cópia separada (unit_suites e unit_run, do ci/lib.sh), e a cobertura de
@@ -96,12 +110,20 @@
 # com código diferente de 0, `panels get` diferente do esperado, painel que não
 # fecha, shell que cai (inclusive no repouso de 5 s depois do último passo),
 # o qs sem supervisor na sessão Lucerna que não sai em 10 s com a linha no log,
+# os fluxos pelo teclado e pelo mouse (o lançador que não abre, o app de teste
+# que não roda ou o lançador que não fecha; a busca do painel da área de
+# transferência que não escolhe o texto ou o Enter que não o põe na seleção;
+# o tile Não perturbe que não para à mostra ou o clique que não muda o
+# doNotDisturb, cada um em 5 s), o lucerna-hello (o add ou o reset que
+# falham ou não levam o contador a 3 e a 0 em 5 s, o lucernad que para de
+# responder com ele rodando),
 # shell que não encerra limpo com `qs kill` (código 0 em 10 s), aviso ou erro
 # fora do ci/tolerated.txt no log final (conferido depois do encerramento), a
 # unidade da cópia separada que falha e todo `ipc call` ou grim que passa de
 # 10 s (timeout, com o fim do shell.log na saída).
 #
 # Só encerra os próprios processos (os grupos do shell, dos lucernad-selecao,
+# do serviço do lucerna-hello (achado pelo XDG_RUNTIME_DIR da fumaça),
 # do mpv, do lucernad, dos servidores falsos, do WirePlumber, do PipeWire, do D-Bus e
 # do sway, por PID), nunca por nome:
 # rodada fora do container, não derruba a sessão do usuário.
@@ -113,12 +135,18 @@
 #
 # Saída em $CI_OUT: shell.log, sway.log, dbus.log, pipewire.log,
 # wireplumber.log, mpv.log, web-fake.log, hypr-fake.log, lucernad.log,
-# kill.log, logind-fake.log, unit-smoke.log, shots/NN-<passo>.png, coverage.md e summary.md (tabela passo, esperado, veio).
+# kill.log, logind-fake.log, hello.log, unit-smoke.log, shots/NN-<passo>.png, coverage.md e summary.md (tabela passo, esperado, veio).
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=ci/lib.sh
 . "$repo/ci/lib.sh"
+# shellcheck source=ci/steps.sh
+. "$repo/ci/steps.sh"
+# Todo `ipc call`, captura e tecla tem timeout (as funções do ci/steps.sh): sem
+# ele, um shell travado deixaria o job parado até o limite do workflow, sem
+# diagnóstico.
+CMD_TIMEOUT=10
 
 out=${CI_OUT:-$repo/ci-out}
 mkdir -p "$out/shots"
@@ -148,18 +176,20 @@ clean_log() {
         sed 's/\x1b\[[0-9;]*m//g' "$work/raw.log" > "$out/shell.log"
     fi
 }
-# stop_group <pid>: encerra o grupo de processos que <pid> lidera (TERM; KILL
-# se sobrar alguém depois de 5 s) e o recolhe.
-stop_group() {
-    local pid=$1
-    [ -n "$pid" ] || return 0
-    kill -TERM -- "-$pid" 2> /dev/null || true
-    for _ in $(seq 20); do
-        kill -0 -- "-$pid" 2> /dev/null || break
-        sleep 0.25
+# hello_pids: os PIDs do `lucerna-hello serve` deste usuário cujo ambiente
+# tem o XDG_RUNTIME_DIR da fumaça ($work/run, escrito por extenso: o cleanup
+# roda também antes do export, e nunca pode pegar o serviço de verdade do
+# usuário pelo XDG_RUNTIME_DIR herdado), lido em /proc/<pid>/environ.
+hello_pids() {
+    local dir args
+    for dir in /proc/[0-9]*; do
+        [ -O "$dir" ] || continue
+        mapfile -d '' -t args < "$dir/cmdline" 2> /dev/null || continue
+        [ "${#args[@]}" = 2 ] && [ "${args[0]##*/}" = lucerna-hello ] && [ "${args[1]}" = serve ] || continue
+        [ -r "$dir/environ" ] || continue
+        tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$work/run" && echo "${dir#/proc/}"
     done
-    kill -KILL -- "-$pid" 2> /dev/null || true
-    wait "$pid" 2> /dev/null || true
+    return 0
 }
 # shellcheck disable=SC2329 # chamada pelo trap
 cleanup() {
@@ -169,6 +199,13 @@ cleanup() {
         stop_group "$pid"
     done
     stop_group "$mpv_pid"
+    # O serviço do lucerna-hello sobe pela CLI, fora dos grupos da fumaça
+    # (num grupo próprio): encerrado pelo PID, só o `lucerna-hello serve`
+    # deste usuário com o XDG_RUNTIME_DIR da fumaça, nunca por nome solto.
+    for pid in $(hello_pids); do
+        stop_group "$pid"
+    done
+    cp "$work/state/lucerna/hello/serve.log" "$out/hello.log" 2> /dev/null || true
     stop_group "$lucernad_pid"
     stop_group "$web_pid"
     stop_group "$hypr_pid"
@@ -187,18 +224,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-summary="$out/summary.md"
-{
-    printf '## Fumaça\n\n'
-    printf '| Passo | Esperado | Veio |\n| --- | --- | --- |\n'
-} > "$summary"
+summary_init "Fumaça"
 
-# fail <mensagem>: reprova. Antes da conferência final do log, mostra também os
-# avisos e erros do log até aqui que o ci/tolerated.txt não cobre (a causa de
-# um painel que não abriu costuma estar lá).
-fail() {
-    echo "ERRO: $*" >&2
-    printf '\n**Falhou:** %s\n' "$*" >> "$summary"
+# on_fail (chamada pelo fail do ci/steps.sh): antes da conferência final do
+# log, mostra também os avisos e erros do log até aqui que o ci/tolerated.txt
+# não cobre (a causa de um painel que não abriu costuma estar lá).
+# shellcheck disable=SC2329 # chamada pelo fail
+on_fail() {
     if [ "$logs_checked" = 0 ] && [ -f "$work/raw.log" ]; then
         clean_log
         echo "--- avisos e erros do log até aqui, fora do ci/tolerated.txt ---" >&2
@@ -207,26 +239,16 @@ fail() {
         echo "--- últimas linhas do shell.log ---" >&2
         tail -n 15 "$out/shell.log" >&2 2> /dev/null || true
     fi
-    exit 1
 }
 
-# why <código>: o texto do código de saída de um comando com `timeout`; o 124 é
-# o timeout (o shell travou ou o comando não respondeu).
-why() {
-    if [ "$1" -eq 124 ]; then
-        echo "timeout de $CMD_TIMEOUT s (o shell travou ou não respondeu; o shell.log tem o trecho)"
-    else
-        echo "código $1"
-    fi
-}
-
-# row <passo> <esperado> <veio>: uma linha da tabela do summary.md.
-row() {
-    printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$summary"
-}
-
-export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
+export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data"
 install -d -m 700 "$XDG_RUNTIME_DIR"
+# O app de teste do fluxo do lançador: um .desktop na raiz de dados da fumaça
+# que só cria $work/app-rodou (o caminho vai por extenso: o Exec não expande
+# variáveis). O shell lê os .desktop ao subir.
+mkdir -p "$XDG_DATA_HOME/applications"
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Teste da Fumaça' "Exec=touch $work/app-rodou" \
+    > "$XDG_DATA_HOME/applications/lucerna-teste-fumaca.desktop"
 cfg="$XDG_CONFIG_HOME/quickshell/lucerna"
 copy_repo "$cfg" || fail "não consegui copiar o repositório para a pasta de configuração do shell"
 # Com --all, toda função de todos os .qml precisa estar no padrão
@@ -258,44 +280,11 @@ row "sway headless" "um socket wayland-*" "$socket"
 export WAYLAND_DISPLAY=$socket QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
 
 # O D-Bus de sessão, o PipeWire e o WirePlumber da fumaça, todos no
-# XDG_RUNTIME_DIR dela: o lucernad, o mpv e o shell usam o mesmo barramento
-# (o daemon acha o player pelo nome MPRIS) e o mesmo PipeWire. Nunca os do
-# host: o PIPEWIRE_REMOTE herdado sai, e o PipeWire próprio não tem os
-# monitores de hardware (o wireplumber.conf de ci/audio/), só o sink nulo.
-unset PIPEWIRE_REMOTE
-export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-setsid dbus-daemon --session --nofork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" > "$out/dbus.log" 2>&1 &
-dbus_pid=$!
-for _ in $(seq 50); do
-    [ -S "$XDG_RUNTIME_DIR/bus" ] && break
-    kill -0 "$dbus_pid" 2> /dev/null || break
-    sleep 0.2
-done
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    row "D-Bus de sessão" "socket em 10 s" "(não veio)"
-    fail "o dbus-daemon não abriu $XDG_RUNTIME_DIR/bus em 10 s (veja dbus.log)"
-fi
-row "D-Bus de sessão" "socket em 10 s" "bus"
-
-install -D -m 644 "$repo/ci/audio/pipewire.conf" "$XDG_CONFIG_HOME/pipewire/pipewire.conf.d/pipewire.conf"
-install -D -m 644 "$repo/ci/audio/wireplumber.conf" "$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/wireplumber.conf"
-setsid pipewire > "$out/pipewire.log" 2>&1 &
-pipewire_pid=$!
-setsid wireplumber > "$out/wireplumber.log" 2>&1 &
-wireplumber_pid=$!
-sink=0
-for _ in $(seq 50); do
-    if wpctl status 2> /dev/null | grep -q lucerna-nulo; then
-        sink=1
-        break
-    fi
-    sleep 0.2
-done
-if [ "$sink" = 0 ]; then
-    row "som isolado" "sink nulo em 10 s" "(não veio)"
-    fail "o sink lucerna-nulo não apareceu no wpctl status em 10 s (veja pipewire.log e wireplumber.log)"
-fi
-row "som isolado" "sink nulo em 10 s" "lucerna-nulo"
+# XDG_RUNTIME_DIR dela (o start_session_bus e o start_audio do ci/steps.sh):
+# o lucernad, o mpv e o shell usam o mesmo barramento (o daemon acha o player
+# pelo nome MPRIS) e o mesmo PipeWire.
+start_session_bus
+start_audio
 
 # O player: o mpv tocando sem fim 20 s de ruído rosa com título e artista (a
 # faixa que o servidor falso conhece: o lucernad não busca letra de faixa sem
@@ -435,11 +424,6 @@ row "shell conectado ao lucernad" "em 10 s" "lucerna: conectado ao lucernad"
 
 # alive: o shell (o próprio qs) está rodando.
 alive() { kill -0 "$shell_pid" 2> /dev/null; }
-# Todo `ipc call` e todo grim têm timeout: sem ele, um shell travado deixaria o
-# job parado até o limite do workflow, sem diagnóstico.
-CMD_TIMEOUT=10
-ipc() { timeout "$CMD_TIMEOUT" qs -c lucerna ipc call "$@"; }
-shot() { timeout "$CMD_TIMEOUT" grim "$1"; }
 n=0
 shot "$out/shots/00-inicio.png" || fail "o grim não capturou a tela inicial: $(why $?)"
 
@@ -468,6 +452,36 @@ step launcher panels open launcher
 # Nome que já foi painel (a barra lateral saiu): o IPC ignora e nada abre.
 step "" panels open sidebar
 step launcher launcher open files ""
+
+# Fluxo do lançador pelo teclado: abrir, digitar o nome do app de teste,
+# Enter; o app precisa rodar (o $work/app-rodou) e o lançador, fechar. O
+# teclado virtual (ci/vkey.py) só digita depois de o panels get confirmar o
+# lançador aberto: o foco do teclado vem com ele.
+# panel_is <nome>: o panels get é o nome ("" = nenhum); o último fica em $got.
+panel_is() {
+    got=$(ipc panels get) || fail "ipc call panels get falhou: $(why $?)"
+    [ "$got" = "$1" ]
+}
+n=$((n + 1))
+ipc panels open launcher > /dev/null || fail "ipc call panels open launcher falhou: $(why $?)"
+if ! wait_until 5 panel_is launcher; then
+    row "lançador pelo teclado" "aberto em 5 s" "${got:-(nenhum)}"
+    fail "o lançador não abriu em 5 s (o panels get trouxe \"$got\")"
+fi
+vkey type fumaca || fail "o teclado virtual não digitou \"fumaca\" no lançador: $(why $?)"
+shot "$out/shots/$(printf '%02d' "$n")-lancador-teclado.png" || fail "o grim não capturou o lançador com a busca: $(why $?)"
+vkey key Return || fail "o teclado virtual não mandou o Enter no lançador: $(why $?)"
+if wait_until 5 test -e "$work/app-rodou"; then
+    row "lançador pelo teclado" "o app de teste rodou em 5 s" "app-rodou"
+else
+    row "lançador pelo teclado" "o app de teste rodou em 5 s" "(não rodou)"
+    fail "o app de teste não rodou em 5 s depois de digitar \"fumaca\" e Enter (veja a captura $(printf '%02d' "$n")-lancador-teclado.png: o texto chegou ao campo?)"
+fi
+wait_until 5 panel_is "" || true
+row "lançador pelo teclado" "fechado depois do Enter" "${got:-(nenhum)}"
+[ -z "$got" ] || fail "o lançador continuou aberto depois do Enter (o panels get trouxe \"$got\")"
+alive || fail "o shell caiu no fluxo do lançador pelo teclado"
+
 for tab in overview media performance weather; do
     step dashboard dashboard open "$tab"
 done
@@ -577,6 +591,47 @@ step central notifications open
 step central notifications toggle
 step central panels open central
 step central panels toggle central
+# O bloco Não perturbe da central pelo mouse: o clique no tile liga a
+# preferência (o doNotDisturb do config.json) e o segundo a desliga. O ponto
+# do clique vem do próprio shell (ipc call controls tileCenter dnd: o centro
+# do tile desenhado), nunca de um ponto fixo da tela; o painel entra numa
+# mola, então o ponto vale depois de duas leituras iguais seguidas.
+# tile_settled <id>: o centro do tile, igual em duas leituras com 0,2 s entre
+# elas; o último fica em $center.
+tile_settled() {
+    local before
+    before=$(ipc controls tileCenter "$1") || fail "ipc call controls tileCenter $1 falhou: $(why $?)"
+    sleep 0.2
+    center=$(ipc controls tileCenter "$1") || fail "ipc call controls tileCenter $1 falhou: $(why $?)"
+    [ -n "$center" ] && [ "$center" = "$before" ]
+}
+# dnd_is <valor>: o doNotDisturb do config.json; o último fica em $dnd.
+dnd_is() {
+    dnd=$(config_value doNotDisturb)
+    [ "$dnd" = "$1" ]
+}
+# click_dnd <valor esperado depois do clique>
+click_dnd() {
+    local x y
+    wait_until 5 tile_settled dnd || fail "o tile Não perturbe não ficou parado à mostra em 5 s (ipc call controls tileCenter dnd trouxe \"$center\")"
+    read -r x y <<< "$center"
+    timeout "$CMD_TIMEOUT" python3 -I "$repo/ci/vclick.py" "$x" "$y" || fail "o clique no Não perturbe ($x, $y) falhou: $(why $?)"
+    wait_until 5 dnd_is "$1" || true
+    row "central: clique no Não perturbe ($x, $y)" "doNotDisturb $1 em 5 s" "$dnd"
+    [ "$dnd" = "$1" ] || fail "o doNotDisturb não mudou para $1 em 5 s depois do clique no tile Não perturbe em ($x, $y) (veio $dnd)"
+}
+ipc central open "" > /dev/null || fail "ipc call central open falhou: $(why $?)"
+wait_until 5 panel_is central || fail "a central não abriu em 5 s (o panels get trouxe \"$got\")"
+dnd=$(config_value doNotDisturb)
+row "central: estado inicial" "doNotDisturb não true" "$dnd"
+[ "$dnd" != true ] || fail "o doNotDisturb já começou ligado"
+click_dnd true
+n=$((n + 1))
+shot "$out/shots/$(printf '%02d' "$n")-central-dnd.png" || fail "o grim não capturou a central com o Não perturbe: $(why $?)"
+click_dnd false
+alive || fail "o shell caiu no clique no Não perturbe"
+ipc panels close > /dev/null || fail "ipc call panels close falhou: $(why $?)"
+wait_until 5 panel_is "" || fail "a central não fechou em 5 s (o panels get trouxe \"$got\")"
 # A barra fundida à moldura continua clicável por cima da central: um clique
 # na hora (no meio do topo) com a central aberta troca a central pelo painel
 # superior (o clique não cai na central, que fecharia tudo). Aberto, o painel
@@ -606,16 +661,6 @@ sleep 1
 # também com uma janela maximizada (só a tela cheia de verdade segura a troca
 # de workspace); o sway da fumaça não tem o Hyprland, então o teste da
 # maximizada fica no roteiro do container (dev/test.sh).
-# set_config <json>: mescla o objeto no config.json do shell, que vigia
-# o arquivo e recarrega.
-set_config() {
-    local file
-    file=$(find "$XDG_STATE_HOME/quickshell" -name config.json -print -quit)
-    [ -n "$file" ] || fail "não achei o config.json do shell em $XDG_STATE_HOME/quickshell"
-    python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d.update(json.loads(sys.argv[2])); json.dump(d, open(sys.argv[1], "w"), indent=4)' "$file" "$1" \
-        || fail "não consegui mudar o config.json ($1)"
-    sleep 1
-}
 # hover_pill <rótulo> <esperado no panels get> [move]: com `move`, encosta o
 # mouse no topo e desce até a hora com a barra descendo, num ponteiro só (no
 # sway, o ponteiro some com o processo, e a barra recolheria); clica na hora e
@@ -724,6 +769,45 @@ done
 row "área de transferência" "colar de volta (lucernad copiar)" "${pasted:-(nada)}"
 [ "$pasted" = "olá da fumaça" ] || fail "depois do lucernad copiar $text_id, a seleção não trouxe o texto em 5 s (veio \"$pasted\")"
 alive || fail "o shell caiu na fase da área de transferência"
+# Colar de volta pelo painel, com o teclado: com outra cópia por cima, abrir
+# o painel, buscar "fumaca" e Enter põem o texto de volta na seleção. O colar
+# automático sai antes (ele chama o hyprctl, que o sway não tem). O Enter só
+# vai depois de o item escolhido no painel (ipc call clipboard current) ser o
+# texto: a busca do painel espera um instante antes de pedir ao lucernad.
+set_config '{"clipboardPaste": false}'
+printf 'texto qualquer' > "$work/outro"
+offer "$work/outro" 'text/plain;charset=utf-8' text/plain
+wait_count 3 25 || fail "a segunda cópia de texto não entrou no histórico em 5 s ($count itens; veja lucernad.log e selecao.log)"
+# clip_current: o item escolhido no painel é o texto; o último fica em $chosen.
+clip_current() {
+    chosen=$(ipc clipboard current) || fail "ipc call clipboard current falhou: $(why $?)"
+    [ "$chosen" = "$text_id" ]
+}
+n=$((n + 1))
+ipc clipboard open > /dev/null || fail "ipc call clipboard open falhou: $(why $?)"
+wait_until 5 panel_is clipboard || fail "o painel da área de transferência não abriu em 5 s (o panels get trouxe \"$got\")"
+vkey type fumaca || fail "o teclado virtual não digitou \"fumaca\" no painel da área de transferência: $(why $?)"
+if ! wait_until 5 clip_current; then
+    row "área de transferência pelo teclado" "a busca \"fumaca\" escolhe o texto ($text_id) em 5 s" "${chosen:-(nenhum)}"
+    fail "depois de digitar \"fumaca\" no painel, o item escolhido não virou o texto ($text_id) em 5 s (veio \"$chosen\"; o texto chegou ao campo?)"
+fi
+# pasted_is <texto>: a seleção traz o texto; o último lido fica em $pasted.
+pasted_is() {
+    pasted=$(timeout "$CMD_TIMEOUT" lucernad-selecao ler text/plain 2> /dev/null || true)
+    [ "$pasted" = "$1" ]
+}
+# Antes do Enter, a seleção é a outra cópia: a volta do texto vem do Enter.
+wait_until 5 pasted_is "texto qualquer" || true
+row "área de transferência pelo teclado" "a seleção antes do Enter é \"texto qualquer\"" "${pasted:-(nada)}"
+[ "$pasted" = "texto qualquer" ] || fail "antes do Enter no painel, a seleção devia ser \"texto qualquer\" (veio \"$pasted\"; veja selecao.log)"
+shot "$out/shots/$(printf '%02d' "$n")-clipboard-teclado.png" || fail "o grim não capturou o painel com a busca: $(why $?)"
+vkey key Return || fail "o teclado virtual não mandou o Enter no painel da área de transferência: $(why $?)"
+wait_until 5 pasted_is "olá da fumaça" || true
+row "área de transferência pelo teclado" "buscar \"fumaca\" e Enter devolve \"olá da fumaça\"" "${pasted:-(nada)}"
+[ "$pasted" = "olá da fumaça" ] || fail "depois de buscar \"fumaca\" e Enter no painel, a seleção não trouxe o texto em 5 s (veio \"$pasted\")"
+wait_until 5 panel_is "" || fail "o painel da área de transferência continuou aberto depois do Enter (o panels get trouxe \"$got\")"
+set_config '{"clipboardPaste": true}'
+alive || fail "o shell caiu no colar de volta pelo painel"
 step clipboard clipboard open
 step capture capture open shot
 step overview overview toggle
@@ -927,6 +1011,40 @@ for source in "/lrclib/api/get?" "/forecast/v1/forecast?" "/geocoding/v1/search?
 done
 row "rede" "um pedido de cada fonte no servidor falso" "$(grep -c '"GET ' "$out/web-fake.log") pedido(s)"
 
+# Fase "lucerna-hello": o app de exemplo do SDK (dev/lucerna-sdk.sh, na
+# revisão de dev/lucerna-sdk.rev) roda junto do shell e do lucernad, com o
+# manifesto na raiz de apps da fumaça. Sem systemd, a CLI sobe o serviço
+# sozinha (o log em $XDG_STATE_HOME/lucerna/hello/serve.log). Confere pela
+# linha de comando: o contador vai a 3 e volta a 0, sem derrubar o shell nem
+# o lucernad. O item `counter` na barra fica de fora por enquanto: o shell
+# ainda não serve o shell.sock (o lado dele do protocolo dos apps; ver as
+# Pendências, "Host de painéis dos apps").
+install -D -m 644 /opt/lucerna-sdk/share/lucerna/apps/hello.json "$XDG_DATA_HOME/lucerna/apps/hello.json" \
+    || fail "não consegui instalar o manifesto do lucerna-hello em $XDG_DATA_HOME/lucerna/apps"
+# hello_is <valor>: o value do tópico counter no `lucerna-hello --json status`
+# (um objeto JSON, uma chave por tópico); o último fica em $hello.
+hello_is() {
+    hello=$(timeout "$CMD_TIMEOUT" lucerna-hello --json status 2> /dev/null | python3 -I -c '
+import json, sys
+try:
+    print(json.load(sys.stdin)["counter"]["value"])
+except (ValueError, KeyError, TypeError):
+    pass
+' || true)
+    [ "$hello" = "$1" ]
+}
+timeout "$CMD_TIMEOUT" lucerna-hello add 3 > /dev/null || fail "o lucerna-hello add 3 falhou: $(why $?) (veja hello.log)"
+wait_until 5 hello_is 3 || true
+row "lucerna-hello" "add 3: contador 3 em 5 s" "${hello:-(sem resposta)}"
+[ "$hello" = 3 ] || fail "depois do lucerna-hello add 3, o contador não chegou a 3 em 5 s (veio \"$hello\"; veja hello.log)"
+alive || fail "o shell caiu com o lucerna-hello rodando"
+timeout "$CMD_TIMEOUT" lucernad --json status > /dev/null || fail "o lucernad parou de responder com o lucerna-hello rodando: $(why $?)"
+row "lucerna-hello" "shell, lucernad e hello juntos" "os três respondem"
+timeout "$CMD_TIMEOUT" lucerna-hello reset > /dev/null || fail "o lucerna-hello reset falhou: $(why $?) (veja hello.log)"
+wait_until 5 hello_is 0 || true
+row "lucerna-hello" "reset: contador 0 em 5 s" "${hello:-(sem resposta)}"
+[ "$hello" = 0 ] || fail "depois do lucerna-hello reset, o contador não voltou a 0 em 5 s (veio \"$hello\"; veja hello.log)"
+
 # Fase "lucernad fora": o daemon para, o shell nota e as abas que leem dele
 # mostram o "indisponível" (as capturas desses quatro passos).
 stop_group "$lucernad_pid"
@@ -944,18 +1062,7 @@ step settings settings open idle
 # Fase "logind": o Suspend do falso emite o PrepareForSleep(true) e espera o
 # inibidor delay do shell (até 5 s); o shell bloqueia e só solta o inibidor com
 # o bloqueio na tela (secure) e o LockedHint ligado.
-# logind_call <método>: um método do controle (org.lucerna.Test) do falso.
-logind_call() {
-    timeout 20 gdbus call --address "$logind_bus" --dest org.freedesktop.login1 \
-        --object-path /org/lucerna/Test --method "org.lucerna.Test.$1"
-}
-# logind_status <expressão>: o valor (Python, sobre o dict `s`) do Status do falso.
-logind_status() {
-    logind_call Status 2> /dev/null | python3 -I -c '
-import ast, json, sys
-s = json.loads(ast.literal_eval(sys.stdin.read())[0])
-print(json.dumps(eval(sys.argv[1])))' "$1"
-}
+# O logind_call e o logind_status vêm do ci/steps.sh.
 # wait_held <passo>: espera até 10 s pelo inibidor delay do shell no falso.
 wait_held() {
     local held=""

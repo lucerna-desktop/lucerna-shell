@@ -175,6 +175,12 @@ Singleton {
         selected = index;
     }
 
+    // O id do item escolhido, o que o Enter copia ("" sem nenhum): o IPC
+    // `clipboard current`, para a fumaça conferir a busca antes do Enter.
+    function currentId(): string {
+        return String(current?.id ?? "");
+    }
+
     function activate(entry: var): void {
         if (!entry)
             return;
@@ -246,6 +252,11 @@ Singleton {
 
         function count(): int {
             return root.count;
+        }
+
+        // Só leitura: o id do item escolhido no painel (ver currentId).
+        function current(): string {
+            return root.currentId();
         }
     }
 }

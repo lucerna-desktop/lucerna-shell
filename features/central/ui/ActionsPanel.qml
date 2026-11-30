@@ -13,6 +13,8 @@ CentralPanel {
     id: root
 
     property real maxHeight: ThemeManager.px(600)
+    // A tela deste painel (a da Central): os tiles se registram com ela.
+    property var screen: null
 
     height: Math.min(card.implicitHeight + padding * 2, maxHeight)
 
@@ -100,6 +102,13 @@ CentralPanel {
 
                         required property int index
                         readonly property var item: ControlsState.tiles[tile.index] ?? null
+                        // Para o ControlsState.tileCenter (o clique dos testes).
+                        readonly property string tileId: tile.item?.id ?? ""
+                        readonly property var screen: root.screen
+                        readonly property var clipArea: scroller
+
+                        Component.onCompleted: ControlsState.addTileView(tile)
+                        Component.onDestruction: ControlsState.removeTileView(tile)
 
                         width: grid.cell
                         icon: tile.item?.icon ?? ""

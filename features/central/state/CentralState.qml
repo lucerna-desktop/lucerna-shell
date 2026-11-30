@@ -153,5 +153,11 @@ Singleton {
         function close(): void {
             Panels.closeActions();
         }
+
+        // Só leitura: o centro do tile (wifi, dnd, awake…) na tela, "x y",
+        // ou "" se ele não está à mostra. Para os testes clicarem nele.
+        function tileCenter(id: string): string {
+            return ControlsState.tileCenter(id, root.screen);
+        }
     }
 }
