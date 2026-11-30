@@ -39,6 +39,10 @@
 #       O PipeWire e o WirePlumber próprios (pipewire_pid, wireplumber_pid),
 #       com os ci/audio/*.conf: sem os monitores de hardware, só o sink nulo
 #       lucerna-nulo, esperado até 10 s.
+#   logind_call <método> / logind_status <expressão>
+#       Um método do controle (org.lucerna.Test) do logind falso, no
+#       $logind_bus de quem carrega, e o valor (Python, sobre o dict `s`) do
+#       Status dele.
 #   config_value <chave>
 #       O valor JSON da chave no mesmo config.json ("null" se ela não está lá).
 
@@ -154,4 +158,16 @@ start_audio() {
         fail "o sink lucerna-nulo não apareceu no wpctl status em 10 s (veja pipewire.log e wireplumber.log)"
     fi
     row "som isolado" "sink nulo em 10 s" "lucerna-nulo"
+}
+
+logind_call() {
+    timeout 20 gdbus call --address "$logind_bus" --dest org.freedesktop.login1 \
+        --object-path /org/lucerna/Test --method "org.lucerna.Test.$1"
+}
+
+logind_status() {
+    logind_call Status 2> /dev/null | python3 -I -c '
+import ast, json, sys
+s = json.loads(ast.literal_eval(sys.stdin.read())[0])
+print(json.dumps(eval(sys.argv[1])))' "$1"
 }

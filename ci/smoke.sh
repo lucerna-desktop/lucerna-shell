@@ -1061,18 +1061,7 @@ step settings settings open idle
 # Fase "logind": o Suspend do falso emite o PrepareForSleep(true) e espera o
 # inibidor delay do shell (até 5 s); o shell bloqueia e só solta o inibidor com
 # o bloqueio na tela (secure) e o LockedHint ligado.
-# logind_call <método>: um método do controle (org.lucerna.Test) do falso.
-logind_call() {
-    timeout 20 gdbus call --address "$logind_bus" --dest org.freedesktop.login1 \
-        --object-path /org/lucerna/Test --method "org.lucerna.Test.$1"
-}
-# logind_status <expressão>: o valor (Python, sobre o dict `s`) do Status do falso.
-logind_status() {
-    logind_call Status 2> /dev/null | python3 -I -c '
-import ast, json, sys
-s = json.loads(ast.literal_eval(sys.stdin.read())[0])
-print(json.dumps(eval(sys.argv[1])))' "$1"
-}
+# O logind_call e o logind_status vêm do ci/steps.sh.
 # wait_held <passo>: espera até 10 s pelo inibidor delay do shell no falso.
 wait_held() {
     local held=""

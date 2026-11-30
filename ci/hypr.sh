@@ -445,6 +445,50 @@ wait_until 5 qs_gone "$emergency_pid" || fail "a emergência ($emergency_pid) n�
 lucerna-session shell start || fail "o lucerna-session shell start falhou"
 wait_until 15 shell_up || fail "depois do shell start, o shell não voltou em 15 s (\"$status\")"
 row "shell start" "supervised running e respondendo em 15 s" "$status"
+
+# Fase "bloqueio": o logind falso bloqueia e desbloqueia; no Suspend, a tela
+# de bloqueio está de pé antes de o inibidor delay ser solto; o shell morto
+# bloqueado volta bloqueado; com o shell parado, o `lucerna-session unlock`
+# (o do TTY) esvazia a marca, e o shell volta desbloqueado.
+# locked_is <true|false>: o session isLocked; o último fica em $locked.
+locked_is() {
+    locked=$(ipc session isLocked 2> /dev/null || true)
+    [ "$locked" = "$1" ]
+}
+# check_locked <esperado> <passo> [segundos]
+check_locked() {
+    wait_until "${3:-5}" locked_is "$1" || true
+    row "$2" "isLocked $1 em ${3:-5} s" "${locked:-(sem resposta)}"
+    [ "$locked" = "$1" ] || fail "bloqueio: $2 — o session isLocked ficou em \"$locked\" (esperado $1)"
+}
+phase "bloqueio"
+logind_call LockSession > /dev/null || fail "o org.lucerna.Test.LockSession falhou"
+check_locked true "LockSession bloqueia"
+hint=$(logind_status 's["lockedHint"]') || true
+row "LockSession bloqueia" "o LockedHint ligado" "${hint:-(sem resposta)}"
+[ "$hint" = true ] || fail "bloqueio: o shell bloqueou sem ligar o LockedHint (veio \"$hint\")"
+shot_n bloqueio
+logind_call UnlockSession > /dev/null || fail "o org.lucerna.Test.UnlockSession falhou"
+check_locked false "UnlockSession desbloqueia"
+held() { [ "$(logind_status 's["delayHeld"] > 0')" = true ]; }
+wait_until 10 held || fail "bloqueio: o shell não segurou o inibidor delay em 10 s"
+logind_call Suspend > /dev/null || fail "o org.lucerna.Test.Suspend falhou"
+sleep_state=$(logind_status '[s["lastSleep"]["timedOut"], s["lastSleep"]["lockedHintAtSleep"]]') || true
+row "Suspend" "[timedOut, LockedHint ao dormir] = [false, true]" "${sleep_state:-(sem resposta)}"
+[ "$sleep_state" = "[false, true]" ] || fail "bloqueio: o Suspend devia soltar o inibidor antes do prazo com a tela bloqueada (veio \"$sleep_state\")"
+check_locked true "Suspend bloqueia"
+kill_qs volta
+check_locked true "o shell reerguido volta bloqueado" 15
+lucerna-session shell stop || fail "o lucerna-session shell stop falhou"
+wait_until 10 status_is "supervised held" || fail "depois do shell stop, o shell status é \"$status\""
+timeout "$CMD_TIMEOUT" lucerna-session unlock; code=$?
+row "unlock do TTY" "código 0 e a marca do bloqueio vazia" "código $code, marca: $(cat "$rt/locked" 2> /dev/null || true)"
+[ "$code" = 0 ] || fail "o lucerna-session unlock saiu com código $code (veja session.log)"
+[ ! -s "$rt/locked" ] || fail "depois do lucerna-session unlock com o shell parado, a marca $rt/locked continuou"
+lucerna-session shell start || fail "o lucerna-session shell start falhou"
+wait_until 15 shell_up || fail "depois do shell start, o shell não voltou em 15 s (\"$status\")"
+check_locked false "o shell volta desbloqueado"
+shot_n desbloqueado
 # --- fim das fases ---
 
 timeout "$CMD_TIMEOUT" lucerna-session logout > /dev/null 2>&1 || fail "o lucerna-session logout falhou"
