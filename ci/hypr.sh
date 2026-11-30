@@ -146,7 +146,6 @@ copy_repo "$cfg" || fail "não consegui copiar o repositório para a pasta de co
 ln -s "$cfg/session/bin/lucerna-session" "$work/bin/lucerna-session"
 export PATH="$work/bin:$PATH"
 rt="$XDG_RUNTIME_DIR/lucerna"
-# shellcheck disable=SC2034 # usado pelas fases
 session_log="$XDG_STATE_HOME/lucerna/session.log"
 settings="$XDG_CONFIG_HOME/lucerna/hypr/settings.lua"
 
@@ -338,6 +337,29 @@ if ! wait_until 10 no_edited; then
 fi
 keys_foot super+Return 1 "atalhos de volta: Super+Return"
 keys_foot super+q 0 "atalhos de volta: Super+Q"
+
+# Fase "config Lua": um erro no hyprland.lua do usuário vira aviso (a linha
+# "Lucerna: erro em <caminho>" no session.log e a notificação do Hyprland) e a
+# sessão segue, com os atalhos.
+phase "config Lua"
+user_lua="$XDG_CONFIG_HOME/hypr/hyprland.lua"
+mkdir -p "${user_lua%/*}"
+printf 'error("erro de teste do hypr")\n' > "$user_lua"
+timeout "$CMD_TIMEOUT" hyprctl reload > /dev/null || fail "o hyprctl reload falhou: $(why $?)"
+if ! wait_until 5 grep -qF "Lucerna: erro em $user_lua" "$session_log"; then
+    row "erro numa camada do usuário" "a linha no session.log em 5 s" "(não veio)"
+    fail "depois do reload com o erro no $user_lua, a linha \"Lucerna: erro em\" não veio ao session.log em 5 s"
+fi
+row "erro numa camada do usuário" "a linha no session.log em 5 s" "Lucerna: erro em .../hypr/hyprland.lua"
+shot_n config-lua
+timeout "$CMD_TIMEOUT" hyprctl version > /dev/null || fail "o Hyprland parou de responder depois do erro na camada do usuário"
+wait_until 5 shell_ready || fail "o shell parou de responder depois do erro na camada do usuário"
+row "a sessão segue" "o Hyprland e o shell respondem" "sim"
+keys_foot super+Return 1 "a sessão segue: Super+Return"
+keys_foot super+q 0 "a sessão segue: Super+Q"
+rm -f "$user_lua"
+timeout "$CMD_TIMEOUT" hyprctl reload > /dev/null || fail "o hyprctl reload (sem o erro) falhou: $(why $?)"
+wait_until 5 shell_ready || fail "o shell não respondeu depois do reload sem o erro"
 # --- fim das fases ---
 
 timeout "$CMD_TIMEOUT" lucerna-session logout > /dev/null 2>&1 || fail "o lucerna-session logout falhou"
