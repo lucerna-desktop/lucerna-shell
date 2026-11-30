@@ -30,6 +30,8 @@
 #   set_config <json>
 #       Mescla o objeto no config.json do shell (em $XDG_STATE_HOME/quickshell),
 #       que vigia o arquivo e recarrega, e espera 1 s pelo recarregamento.
+#   config_value <chave>
+#       O valor JSON da chave no mesmo config.json ("null" se ela não está lá).
 
 summary_init() {
     summary="$out/summary.md"
@@ -93,4 +95,11 @@ set_config() {
     python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d.update(json.loads(sys.argv[2])); json.dump(d, open(sys.argv[1], "w"), indent=4)' "$file" "$1" \
         || fail "não consegui mudar o config.json ($1)"
     sleep 1
+}
+
+config_value() {
+    local file
+    file=$(find "$XDG_STATE_HOME/quickshell" -name config.json -print -quit)
+    [ -n "$file" ] || fail "não achei o config.json do shell em $XDG_STATE_HOME/quickshell"
+    python3 -I -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2])))' "$file" "$1"
 }

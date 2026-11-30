@@ -155,6 +155,7 @@ Item {
         id: actions
 
         z: 1
+        screen: panel.screen
         margin: panel.margin
         areaWidth: panel.width
         y: CentralState.top

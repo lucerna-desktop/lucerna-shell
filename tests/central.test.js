@@ -229,6 +229,31 @@ function run(t) {
         }
     });
 
+    t.test("ações: o centro de um tile para os testes", () => {
+        const views0 = K.tileViews;
+        const left = { x: 0, y: 0, name: "A" };
+        const right = { x: 1920, y: 0, name: "B" };
+        const view = (tileId, screen, visible) => ({
+            tileId, screen, visible, width: 200, height: 60,
+            mapToItem: (target, x, y) => ({ x: 1400 + x, y: 100.4 + y })
+        });
+        try {
+            const dnd = view("dnd", right, true);
+            K.tileViews = [];
+            K.addTileView(view("dnd", left, false));
+            K.addTileView(view("wifi", right, true));
+            K.addTileView(dnd);
+            t.eq(K.tileCenter("dnd", right), "3420 130", "o centro, mais a posição da tela");
+            t.eq(K.tileCenter("dnd", left), "", "escondido na outra tela");
+            t.eq(K.tileCenter("awake", right), "", "sem o tile");
+            t.eq(K.tileCenter("dnd", null), "", "sem tela");
+            K.removeTileView(dnd);
+            t.eq([K.tileCenter("dnd", right), K.tileViews.length], ["", 2], "destruído, sai da lista");
+        } finally {
+            K.tileViews = views0;
+        }
+    });
+
     scenario("ações: o corpo dos tiles sem liga/desliga abre a página", () => {
         P.openActions("");
         K.activate("output");

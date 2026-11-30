@@ -98,4 +98,29 @@ Singleton {
     function openSettings(): void {
         Panels.open("settings");
     }
+
+    // Os tiles desenhados, para os testes clicarem no tile de verdade, sem
+    // ponto fixo da tela (que mudaria com o layout): cada Tile do painel de
+    // Ações entra ao nascer e sai ao ser destruído (com `tileId`, `screen`, o
+    // tamanho e o mapToItem do item). Só o tileCenter lê a lista.
+    property var tileViews: []
+
+    function addTileView(view: var): void {
+        tileViews = tileViews.concat([view]);
+    }
+
+    function removeTileView(view: var): void {
+        tileViews = tileViews.filter(v => v !== view);
+    }
+
+    // O centro do tile `id` à mostra na tela dada, "x y" em pixels lógicos da
+    // área das saídas (a janela da central cobre a tela, a partir de x e y
+    // dela); "" se ele não está à mostra lá.
+    function tileCenter(id: string, screen: var): string {
+        const view = tileViews.find(v => v.visible && v.tileId === id && v.screen === screen);
+        if (!view || !screen)
+            return "";
+        const p = view.mapToItem(null, view.width / 2, view.height / 2);
+        return `${Math.round(p.x + (screen.x ?? 0))} ${Math.round(p.y + (screen.y ?? 0))}`;
+    }
 }

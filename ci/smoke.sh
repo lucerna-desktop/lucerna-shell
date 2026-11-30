@@ -70,7 +70,9 @@
 # aberto, "fumaca" digitado e Enter rodam o app de teste (um .desktop na raiz
 # de dados da fumaça que cria um arquivo) e fecham o lançador; com outra
 # cópia por cima, o painel da área de transferência aberto, "fumaca" digitado
-# e Enter põem o texto de volta na seleção.
+# e Enter põem o texto de volta na seleção; na central, o clique no tile Não
+# perturbe (no centro que o `ipc call controls tileCenter dnd` devolve) liga a
+# preferência no config.json, e o segundo a desliga.
 # O som nunca alcança um alto-falante: o PipeWire da fumaça é próprio, sem os
 # monitores de hardware, e o mpv toca só no sink nulo. A unidade roda de novo
 # numa cópia separada (unit_suites e unit_run, do ci/lib.sh), e a cobertura de
@@ -104,8 +106,9 @@
 # o qs sem supervisor na sessão Lucerna que não sai em 10 s com a linha no log,
 # os fluxos pelo teclado e pelo mouse (o lançador que não abre, o app de teste
 # que não roda ou o lançador que não fecha; a busca do painel da área de
-# transferência que não escolhe o texto ou o Enter que não o põe na seleção,
-# cada um em 5 s),
+# transferência que não escolhe o texto ou o Enter que não o põe na seleção;
+# o tile Não perturbe que não para à mostra ou o clique que não muda o
+# doNotDisturb, cada um em 5 s),
 # shell que não encerra limpo com `qs kill` (código 0 em 10 s), aviso ou erro
 # fora do ci/tolerated.txt no log final (conferido depois do encerramento), a
 # unidade da cópia separada que falha e todo `ipc call` ou grim que passa de
@@ -590,6 +593,47 @@ step central notifications open
 step central notifications toggle
 step central panels open central
 step central panels toggle central
+# O bloco Não perturbe da central pelo mouse: o clique no tile liga a
+# preferência (o doNotDisturb do config.json) e o segundo a desliga. O ponto
+# do clique vem do próprio shell (ipc call controls tileCenter dnd: o centro
+# do tile desenhado), nunca de um ponto fixo da tela; o painel entra numa
+# mola, então o ponto vale depois de duas leituras iguais seguidas.
+# tile_settled <id>: o centro do tile, igual em duas leituras com 0,2 s entre
+# elas; o último fica em $center.
+tile_settled() {
+    local before
+    before=$(ipc controls tileCenter "$1") || fail "ipc call controls tileCenter $1 falhou: $(why $?)"
+    sleep 0.2
+    center=$(ipc controls tileCenter "$1") || fail "ipc call controls tileCenter $1 falhou: $(why $?)"
+    [ -n "$center" ] && [ "$center" = "$before" ]
+}
+# dnd_is <valor>: o doNotDisturb do config.json; o último fica em $dnd.
+dnd_is() {
+    dnd=$(config_value doNotDisturb)
+    [ "$dnd" = "$1" ]
+}
+# click_dnd <valor esperado depois do clique>
+click_dnd() {
+    local x y
+    wait_until 5 tile_settled dnd || fail "o tile Não perturbe não ficou parado à mostra em 5 s (ipc call controls tileCenter dnd trouxe \"$center\")"
+    read -r x y <<< "$center"
+    timeout "$CMD_TIMEOUT" python3 -I "$repo/ci/vclick.py" "$x" "$y" || fail "o clique no Não perturbe ($x, $y) falhou: $(why $?)"
+    wait_until 5 dnd_is "$1" || true
+    row "central: clique no Não perturbe ($x, $y)" "doNotDisturb $1 em 5 s" "$dnd"
+    [ "$dnd" = "$1" ] || fail "o doNotDisturb não mudou para $1 em 5 s depois do clique no tile Não perturbe em ($x, $y) (veio $dnd)"
+}
+ipc central open "" > /dev/null || fail "ipc call central open falhou: $(why $?)"
+wait_until 5 panel_is central || fail "a central não abriu em 5 s (o panels get trouxe \"$got\")"
+dnd=$(config_value doNotDisturb)
+row "central: estado inicial" "doNotDisturb não true" "$dnd"
+[ "$dnd" != true ] || fail "o doNotDisturb já começou ligado"
+click_dnd true
+n=$((n + 1))
+shot "$out/shots/$(printf '%02d' "$n")-central-dnd.png" || fail "o grim não capturou a central com o Não perturbe: $(why $?)"
+click_dnd false
+alive || fail "o shell caiu no clique no Não perturbe"
+ipc panels close > /dev/null || fail "ipc call panels close falhou: $(why $?)"
+wait_until 5 panel_is "" || fail "a central não fechou em 5 s (o panels get trouxe \"$got\")"
 # A barra fundida à moldura continua clicável por cima da central: um clique
 # na hora (no meio do topo) com a central aberta troca a central pelo painel
 # superior (o clique não cai na central, que fecharia tudo). Aberto, o painel
