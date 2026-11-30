@@ -90,8 +90,10 @@ hl.env("_JAVA_AWT_WM_NONREPARENTING", "1")
 local mod = os.getenv("LUCERNA_DEV") == "1" and "ALT" or "SUPER"
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("lucerna-session open terminal"))
 
--- Os atalhos padrão de janela e de área de trabalho, para a sessão seguir
--- usável com o shell morto. São os mesmos do shell (core/input/ShellShortcuts
+-- Os atalhos padrão de janela e de área de trabalho, para a sessão ser
+-- usável mesmo sem o shell ter aplicado nada (o primeiro login, um
+-- settings.lua apagado ou com erro). Os que o shell já aplicou ficam no
+-- Hyprland se ele cair. São os mesmos do shell (core/input/ShellShortcuts
 -- .qml, as entradas com `base`; o tests/basebinds.test.js confere as duas
 -- listas): de pé, o shell tira estas teclas (o unbind na seção binds do
 -- settings.lua, que carrega logo abaixo) e põe as que o usuário editou. Sem
