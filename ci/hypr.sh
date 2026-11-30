@@ -254,6 +254,90 @@ shot_n() {
 }
 
 # --- fases ---
+# Fase "atalhos": as teclas com Super pelo teclado virtual (o keymap "us"
+# completo do ci/vkey.py dispara os binds do Hyprland), primeiro os da base e
+# do shell, depois um atalho editado pelo caminho real do shell (o
+# Config.shellShortcuts que a página de Atalhos grava; o InputState escreve a
+# seção binds do settings.lua e manda o Lua ao Hyprland): a tecla editada age
+# e a da base não.
+# foot_is <n>: quantas janelas do foot; o último fica em $foot.
+foot_is() {
+    foot=$(clients foot 2> /dev/null || true)
+    [ "$foot" = "$1" ]
+}
+# keys_foot <teclas> <n> <passo>: manda as teclas e espera n janelas do foot.
+keys_foot() {
+    vkey key "$1" || fail "o teclado virtual não mandou $1: $(why $?)"
+    wait_until 5 foot_is "$2" || true
+    row "$3" "$2 janela(s) do foot em 5 s" "${foot:-(nada)}"
+    [ "$foot" = "$2" ] || fail "$3: depois de $1, $foot janela(s) do foot; o esperado era $2"
+}
+# ws_is <id>: a área ativa; a última fica em $ws.
+ws_is() {
+    ws=$(active_ws 2> /dev/null || true)
+    [ "$ws" = "$1" ]
+}
+# ws_count <id>: quantas janelas na área.
+ws_count() {
+    timeout "$CMD_TIMEOUT" hyprctl clients -j | python3 -I -c 'import json, sys; print(sum(1 for c in json.load(sys.stdin) if c.get("workspace", {}).get("id") == int(sys.argv[1])))' "$1"
+}
+# moved_to_1: as duas janelas na área 1 (e nenhuma na 2).
+moved_to_1() {
+    moved="área 1: $(ws_count 1), área 2: $(ws_count 2)"
+    [ "$moved" = "área 1: 2, área 2: 0" ]
+}
+phase "atalhos"
+keys_foot super+Return 1 "Super+Return abre o terminal"
+active=$(timeout "$CMD_TIMEOUT" hyprctl activewindow -j | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("class", ""))') || true
+row "Super+Return abre o terminal" "o foot com o foco" "${active:-(nada)}"
+[ "$active" = foot ] || fail "o foot abriu, mas a janela ativa é \"$active\""
+vkey key super+2 || fail "o teclado virtual não mandou super+2: $(why $?)"
+wait_until 5 ws_is 2 || true
+row "Super+2 vai à área 2" "área ativa 2 em 5 s" "${ws:-(nada)}"
+[ "$ws" = 2 ] || fail "depois de super+2, a área ativa é $ws; o esperado era 2"
+keys_foot super+Return 2 "Super+Return na área 2"
+vkey key super+shift+1 || fail "o teclado virtual não mandou super+shift+1: $(why $?)"
+wait_until 5 moved_to_1 || true
+row "Super+Shift+1 move a janela" "as duas na área 1 em 5 s" "$moved"
+[ "$moved" = "área 1: 2, área 2: 0" ] || fail "depois de super+shift+1, $moved; o esperado eram as duas na área 1"
+vkey key super+1 || fail "o teclado virtual não mandou super+1: $(why $?)"
+wait_until 5 ws_is 1 || fail "depois de super+1, a área ativa é $ws; o esperado era 1"
+keys_foot super+q 1 "Super+Q fecha a janela"
+keys_foot super+q 0 "Super+Q fecha a outra"
+vkey key super || fail "o teclado virtual não mandou o Super sozinho: $(why $?)"
+panel_is() {
+    got=$(ipc panels get 2> /dev/null || true)
+    [ "$got" = "$1" ]
+}
+wait_until 5 panel_is launcher || true
+row "Super sozinho abre o lançador" "launcher em 5 s" "${got:-(nenhum)}"
+[ "$got" = launcher ] || fail "depois do Super sozinho, o panels get trouxe \"$got\"; o esperado era launcher"
+shot_n super-lancador
+ipc panels close > /dev/null || fail "ipc call panels close falhou: $(why $?)"
+wait_until 5 panel_is "" || fail "o lançador não fechou em 5 s"
+# O atalho editado: o terminal no Super+Y (tecla livre nos padrões do shell).
+set_config '{"shellShortcuts": {"terminal": [{"mods": "SUPER", "trigger": "y"}]}}'
+if ! wait_until 10 grep -qF '"SUPER + y"' "$settings"; then
+    row "atalho editado" "SUPER + y no settings.lua em 10 s" "(não veio)"
+    fail "o shell não gravou o atalho editado (SUPER + y) no settings.lua em 10 s"
+fi
+row "atalho editado" "SUPER + y no settings.lua em 10 s" "SUPER + y"
+keys_foot super+y 1 "atalho editado: Super+Y abre o terminal"
+vkey key super+Return || fail "o teclado virtual não mandou super+Return: $(why $?)"
+# Aqui a espera fixa é o critério: "nada aconteceu" em 2 s.
+sleep 2
+foot=$(clients foot)
+row "atalho editado: a tecla da base saiu" "Super+Return não abre outro em 2 s" "$foot janela(s)"
+[ "$foot" = 1 ] || fail "com o terminal no Super+Y, o Super+Return ainda abriu o terminal ($foot janelas)"
+keys_foot super+q 0 "atalho editado: Super+Q fecha"
+set_config '{"shellShortcuts": {}}'
+# no_edited: o atalho editado saiu do settings.lua.
+no_edited() { ! grep -qF '"SUPER + y"' "$settings"; }
+if ! wait_until 10 no_edited; then
+    fail "o atalho editado (SUPER + y) não saiu do settings.lua em 10 s"
+fi
+keys_foot super+Return 1 "atalhos de volta: Super+Return"
+keys_foot super+q 0 "atalhos de volta: Super+Q"
 # --- fim das fases ---
 
 timeout "$CMD_TIMEOUT" lucerna-session logout > /dev/null 2>&1 || fail "o lucerna-session logout falhou"
