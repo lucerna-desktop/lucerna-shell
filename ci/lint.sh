@@ -243,7 +243,18 @@ qmllint_run() {
     local qsdir
     qsdir=$(realpath "$tree/qs") || return 1
     files=("${files[@]/#./$qsdir}")
-    (cd "$qsdir" && /usr/lib/qt6/bin/qmllint -I "$tree" -I /usr/lib/qt6/qml --json "$out/qmllint.json" "${files[@]}") || rc=$?
+    # CONTORNO TEMPORÁRIO (Qt 6.12.1; tirar quando o qmllint voltar a aceitar,
+    # item nas Pendências, seção "Ambiente de teste"): o qmllint 6.12.1 não
+    # importa módulo sem tipo próprio, só com `import` no qmldir, e o
+    # Quickshell.Hyprland é assim (os tipos vêm dos _Ipc, _FocusGrab...). Uma
+    # cópia dele com um tipo vazio a mais, num -I antes do sistema, volta a
+    # importar; o shell não usa o tipo.
+    local fix="$work/qt-6.12.1"
+    mkdir -p "$fix/Quickshell" &&
+        cp -r /usr/lib/qt6/qml/Quickshell/Hyprland "$fix/Quickshell/" &&
+        printf 'import QtQml\nQtObject {}\n' > "$fix/Quickshell/Hyprland/CiPlaceholder.qml" &&
+        echo 'CiPlaceholder 1.0 CiPlaceholder.qml' >> "$fix/Quickshell/Hyprland/qmldir" || return 1
+    (cd "$qsdir" && /usr/lib/qt6/bin/qmllint -I "$tree" -I "$fix" -I /usr/lib/qt6/qml --json "$out/qmllint.json" "${files[@]}") || rc=$?
     qmllint_warnings "$out/qmllint.json" "$qsdir/" > "$out/qmllint.txt" || return 1
     cat "$out/qmllint.txt"
     # As categorias têm letras maiúsculas e pontos (Quick.attached-property-reuse).

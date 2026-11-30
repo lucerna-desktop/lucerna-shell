@@ -98,7 +98,7 @@ OverlayPanel {
 
                     anchors.centerIn: parent
                     text: panel.target === "window" ? (panel.hovered?.title || panel.hovered?.cls || "Janela") : `${Math.round(panel.local.width)} × ${Math.round(panel.local.height)}`
-                    color: ThemeManager.colors.onAccentContainer
+                    color: ThemeManager.colors.accentContainerText
                     font.pixelSize: ThemeManager.font.small + 1
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight

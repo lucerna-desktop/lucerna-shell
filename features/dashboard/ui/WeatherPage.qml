@@ -65,7 +65,7 @@ Item {
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Abrir configurações"
-                    color: ThemeManager.colors.onAccentContainer
+                    color: ThemeManager.colors.accentContainerText
                     font.weight: Font.DemiBold
                 }
             }

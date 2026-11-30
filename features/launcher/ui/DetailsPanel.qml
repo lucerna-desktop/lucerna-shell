@@ -132,7 +132,7 @@ Surface {
                 Txt {
                     anchors.centerIn: parent
                     text: root.item?.kind === "web" ? "Pesquisar" : "Abrir"
-                    color: ThemeManager.colors.onAccentContainer
+                    color: ThemeManager.colors.accentContainerText
                     font.weight: Font.DemiBold
                 }
 

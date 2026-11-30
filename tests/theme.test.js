@@ -132,8 +132,8 @@ function run(t) {
             // O contêiner que vale (o do JSON, quando o tema o define, como o
             // everforest): as mesmas exigências.
             const d = T.derivedColors({ dark: x.dark, colors: x });
-            const at = `${id}: ${d.accentContainer} / ${d.onAccentContainer}`;
-            t.check(T.contrast(String(d.onAccentContainer), String(d.accentContainer)) >= 4.5, `${at}: texto no contêiner do tema`);
+            const at = `${id}: ${d.accentContainer} / ${d.accentContainerText}`;
+            t.check(T.contrast(String(d.accentContainerText), String(d.accentContainer)) >= 4.5, `${at}: texto no contêiner do tema`);
             t.check(T.contrast(String(d.accentContainer), x.raised) >= 1.2, `${at}: com o raised`);
         }
     });
@@ -292,7 +292,7 @@ function run(t) {
         const x = themes["catppuccin-mocha"];
         const c = T.containerOf(x.accent, x.base, x.text, true);
         t.eq(String(T.colors.accentContainer), String(c));
-        t.eq(String(T.colors.onAccentContainer), String(T.onContainerOf(c, x.text, x.base)));
+        t.eq(String(T.colors.accentContainerText), String(T.onContainerOf(c, x.text, x.base)));
         t.eq(String(T.colors.accentFill), String(T.fillOf(x.accent, x.surface, x.track)));
         t.eq(String(T.container(T.colors.danger)), String(T.containerOf(x.danger, x.base, x.text, true)), "atalho com o tema ativo");
         t.eq(String(T.onContainer(T.colors.danger)), String(T.onContainerOf(T.container(T.colors.danger), x.text, x.base)));
@@ -309,10 +309,14 @@ function run(t) {
         const x = themes["catppuccin-mocha"];
         const own = T.derivedColors({ dark: true, colors: Object.assign({}, x, { accentContainer: "#3a3f5a" }) });
         t.eq(String(own.accentContainer), "#3a3f5a", "o contêiner do tema");
-        t.check(T.contrast(own.onAccentContainer, own.accentContainer) >= 4.5, `o texto calculado: ${own.onAccentContainer}`);
+        t.check(T.contrast(own.accentContainerText, own.accentContainer) >= 4.5, `o texto calculado: ${own.accentContainerText}`);
         t.eq(String(own.track), x.track);
-        const all = T.derivedColors({ dark: true, colors: Object.assign({}, x, { accentContainer: "#3a3f5a", onAccentContainer: "#ffffff", accentFill: "#ff0000" }) });
-        t.eq([String(all.onAccentContainer), String(all.accentFill)], ["#ffffff", "#ff0000"], "os três podem vir do JSON");
+        const all = T.derivedColors({ dark: true, colors: Object.assign({}, x, { accentContainer: "#3a3f5a", accentContainerText: "#ffffff", accentFill: "#ff0000" }) });
+        t.eq([String(all.accentContainerText), String(all.accentFill)], ["#ffffff", "#ff0000"], "os três podem vir do JSON");
+        const old = T.derivedColors({ dark: true, colors: Object.assign({}, x, { onAccentContainer: "#fefefe" }) });
+        t.eq(String(old.accentContainerText), "#fefefe", "o nome antigo (onAccentContainer) ainda vale no JSON");
+        const both = T.derivedColors({ dark: true, colors: Object.assign({}, x, { onAccentContainer: "#fefefe", accentContainerText: "#ffffff" }) });
+        t.eq(String(both.accentContainerText), "#ffffff", "com os dois, vence o nome novo");
         t.eq(String(T.derivedColors({ dark: true, colors: Object.assign({}, x, { accentIcon: "#00ff00" }) }).accentIcon), "#00ff00", "e o ícone também");
         const bar = T.derivedColors({ dark: true, colors: Object.assign({}, x, { mutedFill: "#808080", fillIcon: "#010101", mutedFillIcon: "#030303" }) });
         t.eq([bar.mutedFill, bar.fillIcon, bar.mutedFillIcon].map(String), ["#808080", "#010101", "#030303"], "e as cores da barra");

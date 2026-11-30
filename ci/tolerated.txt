@@ -45,3 +45,10 @@
 # as tentativas até uma a cada 30 s. O PeerClosedError é a queda da conexão quando o
 # daemon para. O endereço do objeto muda a cada execução.
 ^WARN quickshell\.io\.socket: Socket error for Socket\(0x[0-9a-f]+\) QLocalSocket::(ServerNotFoundError|PeerClosedError)$
+
+# CONTORNO TEMPORÁRIO (Qt 6.12.1; tirar quando o pacote quickshell do Arch for
+# recompilado, item nas Pendências, seção "Ambiente de teste"): o quickshell
+# 0.3.2-1 do Arch foi compilado contra o Qt 6.12.0, e o Qt do container já é o
+# 6.12.1. O Quickshell avisa na primeira linha do log; o shell sobe e a fumaça
+# passa. Só as versões medidas (6.12.0 → 6.12.1), para outra troca avisar de novo.
+^WARN: Quickshell was built against Qt 6\.12\.0 but the system has updated to Qt 6\.12\.1 without rebuilding the package\. This is likely to cause crashes, so the quickshell package must be rebuilt\.$
