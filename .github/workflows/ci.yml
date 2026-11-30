@@ -141,7 +141,9 @@ jobs:
 
       - name: Hyprland no contêiner
         run: |
-          mapfile -t nodes < <(bash ci/vkms-card.sh)
+          # Sem o card, o passo falha aqui (e não num contêiner sem --device).
+          found=$(bash ci/vkms-card.sh)
+          mapfile -t nodes <<< "$found"
           devices=()
           for node in "${nodes[@]}"; do devices+=(--device "$node"); done
           mkdir -p "$RUNNER_TEMP/ci-out" "$RUNNER_TEMP/pacman" "$RUNNER_TEMP/lucernad"

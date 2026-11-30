@@ -22,12 +22,14 @@ class VkmsCardTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def node(self, name, driver, dev=True):
+    def node(self, name, driver, dev=True, device_name=None):
         """Um nó do DRM no sysfs falso, ligado ao driver; com `dev`, o nó em
-        /dev/dri também."""
+        /dev/dri também. `device_name`: o nome do dispositivo (o vkms dos
+        kernels novos é um dispositivo faux, /sys/devices/faux/vkms, com o
+        driver faux_driver)."""
         drv = self.sys / "bus/platform/drivers" / driver
         drv.mkdir(parents=True, exist_ok=True)
-        device = self.sys / "devices" / name
+        device = self.sys / "devices" / name / (device_name or name)
         device.mkdir(parents=True)
         (device / "driver").symlink_to(drv)
         (self.sys / "class/drm" / name).mkdir()
@@ -48,6 +50,15 @@ class VkmsCardTest(unittest.TestCase):
         self.node("card0", "hyperv_drm")
         self.node("card1", "vkms")
         self.assertEqual(self.run_card(), (0, "/dev/dri/card1\n"))
+
+    def test_vkms_faux(self):  # o do runner: card0 faux/vkms, card1 hyperv_drm
+        self.node("card0", "faux_driver", device_name="vkms")
+        self.node("card1", "hyperv_drm")
+        self.assertEqual(self.run_card(), (0, "/dev/dri/card0\n"))
+
+    def test_faux_de_outro(self):
+        self.node("card0", "faux_driver", device_name="outro")
+        self.assertEqual(self.run_card()[0], 1)
 
     def test_vkms_com_render(self):
         self.node("renderD128", "vkms")
