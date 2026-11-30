@@ -63,7 +63,7 @@ function run(t) {
         t.eq(after.slice(21), dirs.map(d => `focus-${d}`).concat(dirs.map(d => `move-${d}`), ["drag", "resize"]));
         t.eq(S.defaultKeys("terminal", true), [{ mods: S.mod, trigger: "Return" }]);
         t.eq(S.defaults.find(d => d.id === "terminal").base, true, "o terminal também está na base");
-        t.eq(S.defaults.filter(d => d.base).map(d => d.id), ["terminal"], "só ele");
+        t.eq(S.defaults.filter(d => d.base).map(d => d.id), after, "do terminal em diante, todos na base");
         t.eq([S.defaultKeys("close", true), S.defaultKeys("fullscreen", true)], [[{ mods: S.mod, trigger: "q" }], [{ mods: S.mod, trigger: "f" }]]);
         t.eq([S.defaultKeys("workspace-1", true), S.defaultKeys("workspace-9", true)], [[{ mods: S.mod, trigger: "1" }], [{ mods: S.mod, trigger: "9" }]]);
         t.eq(S.defaultKeys("move-to-3", true), [{ mods: `${S.mod} SHIFT`, trigger: "3" }]);
@@ -99,7 +99,7 @@ function run(t) {
     });
 
     t.test("shellshortcuts: os binds seguem a sessão", () => {
-        const binds = layered => t.InputState.shellEntries(layered).map(e => `${e.mods}+${e.trigger}`);
+        const binds = layered => t.InputState.shellEntries(layered, {}, []).map(e => `${e.mods}+${e.trigger}`);
         t.check(binds(true).includes(`${S.mod}+Return`), "na sessão, o terminal");
         t.check(!binds(false).includes(`${S.mod}+Return`), "fora, sem o terminal");
         t.check(!binds(false).includes(`${S.mod}+q`) && !binds(false).includes(`${S.mod}+1`), "fora, sem fechar nem áreas de trabalho");
@@ -107,7 +107,9 @@ function run(t) {
     });
 
     t.test("shellshortcuts: as teclas padrão que também estão na base", () => {
-        t.eq(S.baseKeys(), [{ mods: S.mod, trigger: "Return" }]);
+        t.check(S.baseKeys().some(k => S.same(k, { mods: S.mod, trigger: "Return" })), "o terminal");
+        t.check(S.baseKeys().some(k => S.same(k, { mods: `${S.mod} SHIFT`, trigger: "1" })), "mover para a área 1");
+        t.check(!S.baseKeys().some(k => k.release), "nenhuma de soltar (o Super sozinho)");
         t.eq(S.keyOf({ mods: "SUPER SHIFT", trigger: "q" }), "SUPER + SHIFT + q");
         t.eq(S.keyOf({ mods: "", trigger: "Print" }), "Print");
     });

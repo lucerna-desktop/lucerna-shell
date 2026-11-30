@@ -110,10 +110,10 @@ Singleton {
     // Teclado vence o atalho do shell na mesma tecla. Fora da sessão Lucerna
     // valem os padrões de antes: as teclas de janela e área de trabalho ficam
     // com o hyprland.lua da pessoa.
-    function shellEntries(layered: bool): var {
-        const own = Config.inputBinds ?? [];
+    function shellEntries(layered: bool, overrides: var, inputBinds: var): var {
+        const own = inputBinds ?? [];
         const out = [];
-        for (const shortcut of ShellShortcuts.effective(Config.shellShortcuts, layered)) {
+        for (const shortcut of ShellShortcuts.effective(overrides, layered)) {
             for (const k of shortcut.keys) {
                 if (!own.some(b => ShellShortcuts.same(b, k)) && !out.some(e => ShellShortcuts.same(e, k)))
                     out.push({ trigger: k.trigger, mods: ShellShortcuts.normalizeMods(k.mods), release: k.release ?? false, action: { id: shortcut.id } });
@@ -123,22 +123,32 @@ Singleton {
     }
 
     // As teclas da base do Hyprland que um atalho do shell substitui (o
-    // terminal): saem sempre, no eval e no arquivo. Sem mudança, o shell põe
-    // a mesma tecla de volta com o bind dele (no arquivo, carregado depois da
-    // base, sem o unbind ela ficaria com dois binds e abriria dois
-    // terminais); mudada ou tirada, a da base não abre mais nada. Fora da
-    // sessão Lucerna não há base: a tecla seria a do hyprland.lua da pessoa.
+    // terminal e os de janela e de área de trabalho): saem sempre, no eval e
+    // no arquivo. Sem mudança, o shell põe a mesma tecla de volta com o bind
+    // dele (no arquivo, carregado depois da base, sem o unbind ela ficaria
+    // com dois binds e abriria dois terminais); mudada ou tirada, a da base
+    // não faz mais nada. Fora da sessão Lucerna não há base: a tecla seria a
+    // do hyprland.lua da pessoa.
     function baseUnbinds(layered: bool): var {
         return layered ? ShellShortcuts.baseKeys().map(k => ({ key: ShellShortcuts.keyOf(k) })) : [];
+    }
+
+    // Os binds (os atalhos do shell e os da aba Teclado), as teclas da base
+    // que saem e o Lua da seção binds do arquivo do shell, que carrega depois
+    // da base e de novo a cada reload do Hyprland: a tecla editada vale por
+    // cima da padrão da base.
+    function bindsPlan(layered: bool, overrides: var, inputBinds: var): var {
+        const list = shellEntries(layered, overrides, inputBinds).concat(inputBinds ?? []).map(bindFor).filter(b => b);
+        const base = baseUnbinds(layered);
+        return { list, base, lua: [Input.unbindLua(base), Input.bindLua(list)].filter(l => l).join("\n") };
     }
 
     function applyBinds(): void {
         if (!applies)
             return;
-        const list = shellEntries(HyprFile.layered).concat(Config.inputBinds ?? []).map(bindFor).filter(b => b);
-        const base = baseUnbinds(HyprFile.layered);
-        Input.setBinds(list, base);
-        HyprFile.setSection("binds", [Input.unbindLua(base), Input.bindLua(list)].filter(l => l).join("\n"));
+        const plan = bindsPlan(HyprFile.layered, Config.shellShortcuts, Config.inputBinds);
+        Input.setBinds(plan.list, plan.base);
+        HyprFile.setSection("binds", plan.lua);
     }
 
     // Mudanças em sequência (arrastar um slider) viram uma aplicação só.
