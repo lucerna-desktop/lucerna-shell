@@ -105,6 +105,7 @@ CentralPanel {
                         // Para o ControlsState.tileCenter (o clique dos testes).
                         readonly property string tileId: tile.item?.id ?? ""
                         readonly property var screen: root.screen
+                        readonly property var clipArea: scroller
 
                         Component.onCompleted: ControlsState.addTileView(tile)
                         Component.onDestruction: ControlsState.removeTileView(tile)

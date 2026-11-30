@@ -155,6 +155,14 @@ function run(t) {
         t.eq(lastList(c).params, { offset: 5, limit: C.pageSize }, "a página somada coube: pede a outra sem o atYEnd mudar");
     });
 
+    scenario("clipboardstate: o id do item escolhido (IPC current)", () => {
+        C.items = texts(3);
+        S.selected = 1;
+        t.eq(S.currentId(), String(C.items[1].id), "o escolhido");
+        C.items = [];
+        t.eq(S.currentId(), "", "sem itens");
+    });
+
     scenario("clipboardstate: a lista vazia não move", () => {
         C.items = [];
         S.selected = 0;
