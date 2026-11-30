@@ -71,8 +71,28 @@ function run(t) {
         t.eq(I.bindsLua([{ key: "SUPER + d" }], [term], base, true), 'hl.unbind("SUPER + d")\nhl.unbind("SUPER + t")\nhl.unbind("SUPER + Return")', "suspenso, só tira");
         t.eq(I.bindsLua([], [{ key: "SUPER + Return", lua: "t()" }], base, false), 'hl.unbind("SUPER + Return")\nhl.bind("SUPER + Return", t())', "a mesma tecla sai uma vez só");
         t.eq(I.bindsLua([], [], [], false), "");
-        t.eq(t.InputState.baseUnbinds(true), [{ key: `${t.ShellShortcuts.mod} + Return` }], "na sessão Lucerna, a da base");
+        const baseKeys = t.InputState.baseUnbinds(true).map(b => b.key);
+        t.check(baseKeys.includes(`${t.ShellShortcuts.mod} + Return`) && baseKeys.includes(`${t.ShellShortcuts.mod} + q`), "na sessão Lucerna, as da base");
+        t.check(baseKeys.includes(`${t.ShellShortcuts.mod} + mouse:272`), "os botões do mouse também");
         t.eq(t.InputState.baseUnbinds(false), [], "fora dela, não há base");
+    });
+
+    // A seção binds do arquivo do shell (carregado depois da base, e de novo
+    // a cada reload do Hyprland): a tecla da base sai, e a do usuário entra.
+    t.test("input: a seção binds troca a tecla da base pela editada", () => {
+        const mod = t.ShellShortcuts.mod;
+        const lines = (overrides, layered) => t.InputState.bindsPlan(layered, overrides, []).lua.split("\n");
+        const edited = lines({ close: [{ mods: mod, trigger: "w" }] }, true);
+        t.check(edited.includes(`hl.unbind("${mod} + q")`), "o unbind da tecla da base");
+        t.check(edited.includes(`hl.bind("${mod} + w", hl.dsp.window.close())`), "o bind da editada");
+        t.check(!edited.includes(`hl.bind("${mod} + q", hl.dsp.window.close())`), "a da base não volta");
+        const none = lines({ close: [] }, true);
+        t.check(none.includes(`hl.unbind("${mod} + q")`), "sem tecla, a da base sai");
+        t.check(!none.some(l => l.includes("hl.dsp.window.close()")), "e nenhum bind do fechar");
+        const plain = lines({}, true);
+        t.check(plain.includes(`hl.unbind("${mod} + q")`) && plain.includes(`hl.bind("${mod} + q", hl.dsp.window.close())`), "sem mudança, a mesma tecla pelo shell");
+        const outside = lines({ close: [{ mods: mod, trigger: "w" }] }, false);
+        t.check(!outside.some(l => l.startsWith("hl.unbind(")), "fora da sessão Lucerna, nenhum unbind");
     });
 
     // O eval (hyprctl) e o arquivo do shell (HyprFile) usam o mesmo Lua.

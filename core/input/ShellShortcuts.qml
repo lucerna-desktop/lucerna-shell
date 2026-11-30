@@ -10,8 +10,9 @@ import Quickshell
 // Uma tecla com `release` dispara ao soltar: no Super sozinho, o Hyprland só
 // dispara se nenhuma outra tecla foi apertada no meio (Super+1 e soltar não
 // abre o lançador). Uma entrada com `base` tem a tecla padrão também na base
-// do Hyprland (session/hypr/hyprland.lua, que vale sem o shell): o shell tira
-// a da base e põe a dele.
+// do Hyprland (session/hypr/hyprland.lua, que vale sem o shell): o terminal e
+// os de janela e de área de trabalho. O shell tira a da base e põe a dele (o
+// tests/basebinds.test.js confere que as duas batem).
 // Os padrões de janela, área de trabalho, terminal, Super sozinho e
 // Configurações na vírgula valem só na sessão Lucerna (`layered`): fora dela,
 // essas teclas são do hyprland.lua da pessoa, e cada entrada com `outside`
@@ -51,11 +52,11 @@ Singleton {
         { id: "brightness-up", keys: [{ mods: "", trigger: "XF86MonBrightnessUp" }] },
         { id: "brightness-down", keys: [{ mods: "", trigger: "XF86MonBrightnessDown" }] },
         { id: "terminal", keys: [{ mods: mod, trigger: "Return" }], base: true, outside: [] },
-        { id: "close", keys: [{ mods: mod, trigger: "q" }], outside: [] },
-        { id: "fullscreen", keys: [{ mods: mod, trigger: "f" }], outside: [] }
+        { id: "close", keys: [{ mods: mod, trigger: "q" }], base: true, outside: [] },
+        { id: "fullscreen", keys: [{ mods: mod, trigger: "f" }], base: true, outside: [] }
     ].concat(numbered("workspace-", mod), numbered("move-to-", `${mod} SHIFT`), directions("focus-", mod), directions("move-", `${mod} SHIFT`), [
-        { id: "drag", keys: [{ mods: mod, trigger: "mouse:272" }], outside: [] },
-        { id: "resize", keys: [{ mods: mod, trigger: "mouse:273" }], outside: [] }
+        { id: "drag", keys: [{ mods: mod, trigger: "mouse:272" }], base: true, outside: [] },
+        { id: "resize", keys: [{ mods: mod, trigger: "mouse:273" }], base: true, outside: [] }
     ])
 
     // A tecla do Mod sozinho (o lançador ao soltar): SUPER_L, ou ALT_L no
@@ -64,13 +65,14 @@ Singleton {
         return mod === "SUPER" ? "SUPER_L" : "ALT_L";
     }
 
-    // Uma entrada por área de trabalho (1 a 9) e uma por seta.
+    // Uma entrada por área de trabalho (1 a 9) e uma por seta, todas também
+    // na base.
     function numbered(prefix: string, mods: string): var {
-        return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ id: `${prefix}${n}`, keys: [{ mods, trigger: String(n) }], outside: [] }));
+        return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ id: `${prefix}${n}`, keys: [{ mods, trigger: String(n) }], base: true, outside: [] }));
     }
 
     function directions(prefix: string, mods: string): var {
-        return ["left", "right", "up", "down"].map(d => ({ id: `${prefix}${d}`, keys: [{ mods, trigger: d }], outside: [] }));
+        return ["left", "right", "up", "down"].map(d => ({ id: `${prefix}${d}`, keys: [{ mods, trigger: d }], base: true, outside: [] }));
     }
 
     // Ids que mudaram de nome (o novo → o antigo): a tecla que o usuário

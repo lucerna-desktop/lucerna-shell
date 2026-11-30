@@ -89,6 +89,46 @@ hl.env("_JAVA_AWT_WM_NONREPARENTING", "1")
 -- brigar com os atalhos do desktop do host.
 local mod = os.getenv("LUCERNA_DEV") == "1" and "ALT" or "SUPER"
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("lucerna-session open terminal"))
+
+-- Os atalhos padrão de janela e de área de trabalho, para a sessão ser
+-- usável mesmo sem o shell ter aplicado nada (o primeiro login, um
+-- settings.lua apagado ou com erro). Os que o shell já aplicou ficam no
+-- Hyprland se ele cair. São os mesmos do shell (core/input/ShellShortcuts
+-- .qml, as entradas com `base`; o tests/basebinds.test.js confere as duas
+-- listas): de pé, o shell tira estas teclas (o unbind na seção binds do
+-- settings.lua, que carrega logo abaixo) e põe as que o usuário editou. Sem
+-- bind no Super sozinho: ao soltá-lo, o shell abre o lançador.
+hl.bind(mod .. " + q", hl.dsp.window.close())
+hl.bind(mod .. " + f", hl.dsp.window.fullscreen())
+hl.bind(mod .. " + 1", hl.dsp.focus({ workspace = 1 }))
+hl.bind(mod .. " + 2", hl.dsp.focus({ workspace = 2 }))
+hl.bind(mod .. " + 3", hl.dsp.focus({ workspace = 3 }))
+hl.bind(mod .. " + 4", hl.dsp.focus({ workspace = 4 }))
+hl.bind(mod .. " + 5", hl.dsp.focus({ workspace = 5 }))
+hl.bind(mod .. " + 6", hl.dsp.focus({ workspace = 6 }))
+hl.bind(mod .. " + 7", hl.dsp.focus({ workspace = 7 }))
+hl.bind(mod .. " + 8", hl.dsp.focus({ workspace = 8 }))
+hl.bind(mod .. " + 9", hl.dsp.focus({ workspace = 9 }))
+hl.bind(mod .. " + SHIFT + 1", hl.dsp.window.move({ workspace = 1 }))
+hl.bind(mod .. " + SHIFT + 2", hl.dsp.window.move({ workspace = 2 }))
+hl.bind(mod .. " + SHIFT + 3", hl.dsp.window.move({ workspace = 3 }))
+hl.bind(mod .. " + SHIFT + 4", hl.dsp.window.move({ workspace = 4 }))
+hl.bind(mod .. " + SHIFT + 5", hl.dsp.window.move({ workspace = 5 }))
+hl.bind(mod .. " + SHIFT + 6", hl.dsp.window.move({ workspace = 6 }))
+hl.bind(mod .. " + SHIFT + 7", hl.dsp.window.move({ workspace = 7 }))
+hl.bind(mod .. " + SHIFT + 8", hl.dsp.window.move({ workspace = 8 }))
+hl.bind(mod .. " + SHIFT + 9", hl.dsp.window.move({ workspace = 9 }))
+hl.bind(mod .. " + left", hl.dsp.focus({ direction = "left" }))
+hl.bind(mod .. " + right", hl.dsp.focus({ direction = "right" }))
+hl.bind(mod .. " + up", hl.dsp.focus({ direction = "up" }))
+hl.bind(mod .. " + down", hl.dsp.focus({ direction = "down" }))
+hl.bind(mod .. " + SHIFT + left", hl.dsp.window.move({ direction = "left" }))
+hl.bind(mod .. " + SHIFT + right", hl.dsp.window.move({ direction = "right" }))
+hl.bind(mod .. " + SHIFT + up", hl.dsp.window.move({ direction = "up" }))
+hl.bind(mod .. " + SHIFT + down", hl.dsp.window.move({ direction = "down" }))
+hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
 hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("lucerna-session power"))
 hl.bind("CTRL + ALT + SHIFT + Escape", hl.dsp.exec_cmd("lucerna-session logout"))
 

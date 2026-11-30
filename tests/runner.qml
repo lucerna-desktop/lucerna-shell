@@ -44,6 +44,7 @@ import "appsscale.test.js" as AppsScaleTest
 import "audio.test.js" as AudioTest
 import "audiostreams.test.js" as AudioStreamsTest
 import "bar.test.js" as BarTest
+import "basebinds.test.js" as BaseBindsTest
 import "battery.test.js" as BatteryTest
 import "blobshapes.test.js" as BlobShapesTest
 import "bluetooth.test.js" as BluetoothTest
@@ -134,6 +135,7 @@ ShellRoot {
         ["hyprfile", HyprFileTest],
         ["appsscale", AppsScaleTest],
         ["input", InputTest],
+        ["basebinds", BaseBindsTest],
         ["systemstats", SystemStatsTest],
         ["videowallpapers", VideoWallpapersTest],
         ["wallpaper", WallpaperTest],
