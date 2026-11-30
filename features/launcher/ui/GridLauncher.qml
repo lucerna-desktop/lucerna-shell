@@ -103,7 +103,7 @@ Item {
 
                         anchors.centerIn: parent
                         text: chip.modelData.label
-                        color: chip.current ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.text
+                        color: chip.current ? ThemeManager.colors.accentContainerText : ThemeManager.colors.text
                         font.weight: chip.current ? Font.DemiBold : Font.Normal
                     }
                 }

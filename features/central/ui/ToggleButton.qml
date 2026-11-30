@@ -21,7 +21,7 @@ Clickable {
         horizontalAlignment: Text.AlignHCenter
         text: root.label
         font.weight: root.checked ? Font.DemiBold : Font.Medium
-        color: root.checked ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.textMuted
+        color: root.checked ? ThemeManager.colors.accentContainerText : ThemeManager.colors.textMuted
 
         Behavior on color { ColorAnim {} }
     }

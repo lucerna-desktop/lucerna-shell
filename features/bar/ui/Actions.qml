@@ -75,7 +75,7 @@ Row {
         visible: BarState.networkAvailable
         iconSize: ThemeManager.px(18)
         active: BarState.entryOpen("rede")
-        foreground: active ? ThemeManager.colors.onAccentContainer : BarState.online ? ThemeManager.colors.textMuted : ThemeManager.colors.textFaint
+        foreground: active ? ThemeManager.colors.accentContainerText : BarState.online ? ThemeManager.colors.textMuted : ThemeManager.colors.textFaint
         onClicked: BarState.toggleEntry("rede")
     }
 
@@ -85,7 +85,7 @@ Row {
         visible: BarState.audioAvailable
         iconSize: ThemeManager.px(18)
         active: BarState.entryOpen("som")
-        foreground: active ? ThemeManager.colors.onAccentContainer : BarState.muted ? ThemeManager.colors.textFaint : ThemeManager.colors.textMuted
+        foreground: active ? ThemeManager.colors.accentContainerText : BarState.muted ? ThemeManager.colors.textFaint : ThemeManager.colors.textMuted
         // Clique abre o Som; botão do meio silencia; a roda ajusta o volume.
         onClicked: event => {
             if (event.button === Qt.MiddleButton)
@@ -103,7 +103,7 @@ Row {
         visible: BarState.batteryAvailable
         iconSize: ThemeManager.px(18)
         active: BarState.entryOpen("energia")
-        foreground: active ? ThemeManager.colors.onAccentContainer : BarState.batteryLow ? ThemeManager.colors.danger : ThemeManager.colors.textMuted
+        foreground: active ? ThemeManager.colors.accentContainerText : BarState.batteryLow ? ThemeManager.colors.danger : ThemeManager.colors.textMuted
         onClicked: BarState.toggleEntry("energia")
     }
 

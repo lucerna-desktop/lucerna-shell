@@ -31,7 +31,7 @@ Singleton {
         property color warning
         property color track
         property color accentContainer
-        property color onAccentContainer
+        property color accentContainerText
         property color accentIcon
         property color accentFill
         property color mutedFill
@@ -174,7 +174,7 @@ Singleton {
         // preenchimento das barras.
         track: root.derived.track
         accentContainer: root.derived.accentContainer
-        onAccentContainer: root.derived.onAccentContainer
+        accentContainerText: root.derived.accentContainerText
         accentIcon: root.derived.accentIcon
         accentFill: root.derived.accentFill
         // A barra de porcentagem (levelColorsOf): o preenchimento do mudo e o
@@ -185,7 +185,7 @@ Singleton {
 
         Behavior on track { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
         Behavior on accentContainer { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
-        Behavior on onAccentContainer { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
+        Behavior on accentContainerText { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
         Behavior on accentIcon { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
         Behavior on accentFill { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
         Behavior on mutedFill { ColorAnimation { duration: root.anim.large; easing.type: Easing.BezierSpline; easing.bezierCurve: root.anim.standard } }
@@ -558,7 +558,10 @@ Singleton {
         return Object.assign({
             track: track,
             accentContainer: accentContainer,
-            onAccentContainer: own.onAccentContainer ?? onContainerOf(accentContainer, get("text"), get("base")),
+            // O onAccentContainer é o nome antigo, ainda aceito nos temas de
+            // usuário; o prefixo "on" colidia com o handler do accentContainer
+            // (SignalHandlerNameClash do qmllint 6.12.1). O novo vence.
+            accentContainerText: own.accentContainerText ?? own.onAccentContainer ?? onContainerOf(accentContainer, get("text"), get("base")),
             accentIcon: own.accentIcon ?? iconOn(get("accent"), accentContainer, dark),
             accentFill: accentFill
         }, level);

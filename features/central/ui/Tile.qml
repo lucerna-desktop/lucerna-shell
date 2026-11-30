@@ -22,7 +22,7 @@ Clickable {
 
     signal pageClicked
 
-    readonly property color foreground: checked ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.text
+    readonly property color foreground: checked ? ThemeManager.colors.accentContainerText : ThemeManager.colors.text
 
     active: checked
     // Sobre a setinha, só o véu dela.
@@ -80,7 +80,7 @@ Clickable {
             text: root.status
             // Sobre o contêiner, o texto cheio: com opacidade, cairia abaixo
             // de 4,5:1 (o contêiner já fica no limite).
-            color: root.checked ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.textMuted
+            color: root.checked ? ThemeManager.colors.accentContainerText : ThemeManager.colors.textMuted
             font.pixelSize: ThemeManager.font.small
         }
     }
@@ -114,7 +114,7 @@ Clickable {
             anchors.centerIn: parent
             icon: Icons.chevronRight
             size: ThemeManager.px(20)
-            color: root.checked ? ThemeManager.colors.onAccentContainer : ThemeManager.colors.textMuted
+            color: root.checked ? ThemeManager.colors.accentContainerText : ThemeManager.colors.textMuted
         }
     }
 }

@@ -153,7 +153,7 @@ Item {
                         text: parent.modelData.day
                         font.pixelSize: ThemeManager.font.small + 1
                         font.features: { "tnum": 1 }
-                        color: parent.modelData.today ? ThemeManager.colors.onAccentContainer : parent.modelData.sunday ? (parent.modelData.inMonth ? ThemeManager.colors.danger : ThemeManager.alpha(ThemeManager.colors.danger, 0.45)) : parent.modelData.inMonth ? ThemeManager.colors.text : ThemeManager.colors.textFaint
+                        color: parent.modelData.today ? ThemeManager.colors.accentContainerText : parent.modelData.sunday ? (parent.modelData.inMonth ? ThemeManager.colors.danger : ThemeManager.alpha(ThemeManager.colors.danger, 0.45)) : parent.modelData.inMonth ? ThemeManager.colors.text : ThemeManager.colors.textFaint
                         font.weight: parent.modelData.today ? Font.DemiBold : Font.Normal
                     }
                 }
