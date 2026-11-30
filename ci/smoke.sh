@@ -119,6 +119,12 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=ci/lib.sh
 . "$repo/ci/lib.sh"
+# shellcheck source=ci/steps.sh
+. "$repo/ci/steps.sh"
+# Todo `ipc call`, captura e tecla tem timeout (as funções do ci/steps.sh): sem
+# ele, um shell travado deixaria o job parado até o limite do workflow, sem
+# diagnóstico.
+CMD_TIMEOUT=10
 
 out=${CI_OUT:-$repo/ci-out}
 mkdir -p "$out/shots"
@@ -148,19 +154,6 @@ clean_log() {
         sed 's/\x1b\[[0-9;]*m//g' "$work/raw.log" > "$out/shell.log"
     fi
 }
-# stop_group <pid>: encerra o grupo de processos que <pid> lidera (TERM; KILL
-# se sobrar alguém depois de 5 s) e o recolhe.
-stop_group() {
-    local pid=$1
-    [ -n "$pid" ] || return 0
-    kill -TERM -- "-$pid" 2> /dev/null || true
-    for _ in $(seq 20); do
-        kill -0 -- "-$pid" 2> /dev/null || break
-        sleep 0.25
-    done
-    kill -KILL -- "-$pid" 2> /dev/null || true
-    wait "$pid" 2> /dev/null || true
-}
 # shellcheck disable=SC2329 # chamada pelo trap
 cleanup() {
     stop_group "$qs_pid"
@@ -187,18 +180,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-summary="$out/summary.md"
-{
-    printf '## Fumaça\n\n'
-    printf '| Passo | Esperado | Veio |\n| --- | --- | --- |\n'
-} > "$summary"
+summary_init "Fumaça"
 
-# fail <mensagem>: reprova. Antes da conferência final do log, mostra também os
-# avisos e erros do log até aqui que o ci/tolerated.txt não cobre (a causa de
-# um painel que não abriu costuma estar lá).
-fail() {
-    echo "ERRO: $*" >&2
-    printf '\n**Falhou:** %s\n' "$*" >> "$summary"
+# on_fail (chamada pelo fail do ci/steps.sh): antes da conferência final do
+# log, mostra também os avisos e erros do log até aqui que o ci/tolerated.txt
+# não cobre (a causa de um painel que não abriu costuma estar lá).
+# shellcheck disable=SC2329 # chamada pelo fail
+on_fail() {
     if [ "$logs_checked" = 0 ] && [ -f "$work/raw.log" ]; then
         clean_log
         echo "--- avisos e erros do log até aqui, fora do ci/tolerated.txt ---" >&2
@@ -207,22 +195,6 @@ fail() {
         echo "--- últimas linhas do shell.log ---" >&2
         tail -n 15 "$out/shell.log" >&2 2> /dev/null || true
     fi
-    exit 1
-}
-
-# why <código>: o texto do código de saída de um comando com `timeout`; o 124 é
-# o timeout (o shell travou ou o comando não respondeu).
-why() {
-    if [ "$1" -eq 124 ]; then
-        echo "timeout de $CMD_TIMEOUT s (o shell travou ou não respondeu; o shell.log tem o trecho)"
-    else
-        echo "código $1"
-    fi
-}
-
-# row <passo> <esperado> <veio>: uma linha da tabela do summary.md.
-row() {
-    printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$summary"
 }
 
 export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
@@ -435,11 +407,6 @@ row "shell conectado ao lucernad" "em 10 s" "lucerna: conectado ao lucernad"
 
 # alive: o shell (o próprio qs) está rodando.
 alive() { kill -0 "$shell_pid" 2> /dev/null; }
-# Todo `ipc call` e todo grim têm timeout: sem ele, um shell travado deixaria o
-# job parado até o limite do workflow, sem diagnóstico.
-CMD_TIMEOUT=10
-ipc() { timeout "$CMD_TIMEOUT" qs -c lucerna ipc call "$@"; }
-shot() { timeout "$CMD_TIMEOUT" grim "$1"; }
 n=0
 shot "$out/shots/00-inicio.png" || fail "o grim não capturou a tela inicial: $(why $?)"
 
@@ -606,16 +573,6 @@ sleep 1
 # também com uma janela maximizada (só a tela cheia de verdade segura a troca
 # de workspace); o sway da fumaça não tem o Hyprland, então o teste da
 # maximizada fica no roteiro do container (dev/test.sh).
-# set_config <json>: mescla o objeto no config.json do shell, que vigia
-# o arquivo e recarrega.
-set_config() {
-    local file
-    file=$(find "$XDG_STATE_HOME/quickshell" -name config.json -print -quit)
-    [ -n "$file" ] || fail "não achei o config.json do shell em $XDG_STATE_HOME/quickshell"
-    python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d.update(json.loads(sys.argv[2])); json.dump(d, open(sys.argv[1], "w"), indent=4)' "$file" "$1" \
-        || fail "não consegui mudar o config.json ($1)"
-    sleep 1
-}
 # hover_pill <rótulo> <esperado no panels get> [move]: com `move`, encosta o
 # mouse no topo e desce até a hora com a barra descendo, num ponteiro só (no
 # sway, o ponteiro some com o processo, e a barra recolheria); clica na hora e

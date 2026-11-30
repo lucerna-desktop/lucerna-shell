@@ -1,0 +1,83 @@
+# shellcheck shell=bash disable=SC2154 # repo e out vêm de quem carrega
+# Funções de passo e asserção dos roteiros com o shell rodando (a fumaça, e o
+# job hypr depois). Carregue depois do ci/lib.sh com:
+#   . "$repo/ci/steps.sh"
+# Quem carrega define antes: `repo` (a raiz do repositório), `out` (a pasta de
+# saída, com o summary.md) e `CMD_TIMEOUT` (o teto, em segundos, de cada
+# `ipc call`, captura ou tecla). Se definir uma função `on_fail`, o `fail` a
+# chama antes de sair (o diagnóstico próprio do roteiro: o fim dos logs).
+#
+#   summary_init <título>
+#       Cria o $out/summary.md com "## <título>" e o cabeçalho da tabela
+#       (passo, esperado, veio); o caminho fica em `summary`.
+#   row <passo> <esperado> <veio>
+#       Uma linha da tabela.
+#   fail <mensagem>
+#       Reprova: "ERRO:" no stderr, "**Falhou:**" no summary, o `on_fail` (se
+#       houver) e sai com 1.
+#   why <código>
+#       O texto do código de saída de um comando com `timeout` (124 é o timeout).
+#   stop_group <pid>
+#       Encerra o grupo de processos que <pid> lidera (TERM; KILL se sobrar
+#       alguém depois de 5 s) e o recolhe. Nunca por nome.
+#   ipc <args...> / shot <arquivo> / vkey <args...>
+#       O `qs ipc call` do shell, a captura (grim) e o teclado virtual
+#       (ci/vkey.py), todos com o timeout: um shell ou compositor travado não
+#       deixa o job parado até o limite do workflow, sem diagnóstico.
+#   set_config <json>
+#       Mescla o objeto no config.json do shell (em $XDG_STATE_HOME/quickshell),
+#       que vigia o arquivo e recarrega, e espera 1 s pelo recarregamento.
+
+summary_init() {
+    summary="$out/summary.md"
+    {
+        printf '## %s\n\n' "$1"
+        printf '| Passo | Esperado | Veio |\n| --- | --- | --- |\n'
+    } > "$summary"
+}
+
+row() {
+    printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$summary"
+}
+
+fail() {
+    echo "ERRO: $*" >&2
+    printf '\n**Falhou:** %s\n' "$*" >> "$summary"
+    if declare -F on_fail > /dev/null; then
+        on_fail || true
+    fi
+    exit 1
+}
+
+why() {
+    if [ "$1" -eq 124 ]; then
+        echo "timeout de $CMD_TIMEOUT s (o shell travou ou não respondeu; o log do shell tem o trecho)"
+    else
+        echo "código $1"
+    fi
+}
+
+stop_group() {
+    local pid=$1
+    [ -n "$pid" ] || return 0
+    kill -TERM -- "-$pid" 2> /dev/null || true
+    for _ in $(seq 20); do
+        kill -0 -- "-$pid" 2> /dev/null || break
+        sleep 0.25
+    done
+    kill -KILL -- "-$pid" 2> /dev/null || true
+    wait "$pid" 2> /dev/null || true
+}
+
+ipc() { timeout "$CMD_TIMEOUT" qs -c lucerna ipc call "$@"; }
+shot() { timeout "$CMD_TIMEOUT" grim "$1"; }
+vkey() { timeout "$CMD_TIMEOUT" python3 -I "$repo/ci/vkey.py" "$@"; }
+
+set_config() {
+    local file
+    file=$(find "$XDG_STATE_HOME/quickshell" -name config.json -print -quit)
+    [ -n "$file" ] || fail "não achei o config.json do shell em $XDG_STATE_HOME/quickshell"
+    python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d.update(json.loads(sys.argv[2])); json.dump(d, open(sys.argv[1], "w"), indent=4)' "$file" "$1" \
+        || fail "não consegui mudar o config.json ($1)"
+    sleep 1
+}
