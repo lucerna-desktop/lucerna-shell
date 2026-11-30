@@ -247,5 +247,11 @@ Singleton {
         function count(): int {
             return root.count;
         }
+
+        // Só leitura: o id do item escolhido no painel, o que o Enter copia
+        // ("" sem nenhum). A fumaça confere a busca antes de mandar o Enter.
+        function current(): string {
+            return String(root.current?.id ?? "");
+        }
     }
 }

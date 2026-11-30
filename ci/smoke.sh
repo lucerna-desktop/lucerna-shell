@@ -68,7 +68,9 @@
 # Fluxos com o teclado virtual (ci/vkey.py) e o ponteiro virtual
 # (ci/vclick.py), conferindo o efeito e não só o painel aberto: o lançador
 # aberto, "fumaca" digitado e Enter rodam o app de teste (um .desktop na raiz
-# de dados da fumaça que cria um arquivo) e fecham o lançador.
+# de dados da fumaça que cria um arquivo) e fecham o lançador; com outra
+# cópia por cima, o painel da área de transferência aberto, "fumaca" digitado
+# e Enter põem o texto de volta na seleção.
 # O som nunca alcança um alto-falante: o PipeWire da fumaça é próprio, sem os
 # monitores de hardware, e o mpv toca só no sink nulo. A unidade roda de novo
 # numa cópia separada (unit_suites e unit_run, do ci/lib.sh), e a cobertura de
@@ -101,7 +103,9 @@
 # fecha, shell que cai (inclusive no repouso de 5 s depois do último passo),
 # o qs sem supervisor na sessão Lucerna que não sai em 10 s com a linha no log,
 # os fluxos pelo teclado e pelo mouse (o lançador que não abre, o app de teste
-# que não roda ou o lançador que não fecha, cada um em 5 s),
+# que não roda ou o lançador que não fecha; a busca do painel da área de
+# transferência que não escolhe o texto ou o Enter que não o põe na seleção,
+# cada um em 5 s),
 # shell que não encerra limpo com `qs kill` (código 0 em 10 s), aviso ou erro
 # fora do ci/tolerated.txt no log final (conferido depois do encerramento), a
 # unidade da cópia separada que falha e todo `ipc call` ou grim que passa de
@@ -723,6 +727,41 @@ done
 row "área de transferência" "colar de volta (lucernad copiar)" "${pasted:-(nada)}"
 [ "$pasted" = "olá da fumaça" ] || fail "depois do lucernad copiar $text_id, a seleção não trouxe o texto em 5 s (veio \"$pasted\")"
 alive || fail "o shell caiu na fase da área de transferência"
+# Colar de volta pelo painel, com o teclado: com outra cópia por cima, abrir
+# o painel, buscar "fumaca" e Enter põem o texto de volta na seleção. O colar
+# automático sai antes (ele chama o hyprctl, que o sway não tem). O Enter só
+# vai depois de o item escolhido no painel (ipc call clipboard current) ser o
+# texto: a busca do painel espera um instante antes de pedir ao lucernad.
+set_config '{"clipboardPaste": false}'
+printf 'texto qualquer' > "$work/outro"
+offer "$work/outro" 'text/plain;charset=utf-8' text/plain
+wait_count 3 25 || fail "a segunda cópia de texto não entrou no histórico em 5 s ($count itens; veja lucernad.log e selecao.log)"
+# clip_current: o item escolhido no painel é o texto; o último fica em $chosen.
+clip_current() {
+    chosen=$(ipc clipboard current) || fail "ipc call clipboard current falhou: $(why $?)"
+    [ "$chosen" = "$text_id" ]
+}
+n=$((n + 1))
+ipc clipboard open > /dev/null || fail "ipc call clipboard open falhou: $(why $?)"
+wait_until 5 panel_is clipboard || fail "o painel da área de transferência não abriu em 5 s (o panels get trouxe \"$got\")"
+vkey type fumaca || fail "o teclado virtual não digitou \"fumaca\" no painel da área de transferência: $(why $?)"
+if ! wait_until 5 clip_current; then
+    row "área de transferência pelo teclado" "a busca \"fumaca\" escolhe o texto ($text_id) em 5 s" "${chosen:-(nenhum)}"
+    fail "depois de digitar \"fumaca\" no painel, o item escolhido não virou o texto ($text_id) em 5 s (veio \"$chosen\"; o texto chegou ao campo?)"
+fi
+shot "$out/shots/$(printf '%02d' "$n")-clipboard-teclado.png" || fail "o grim não capturou o painel com a busca: $(why $?)"
+vkey key Return || fail "o teclado virtual não mandou o Enter no painel da área de transferência: $(why $?)"
+# pasted_is: a seleção traz o texto; o último lido fica em $pasted.
+pasted_is() {
+    pasted=$(timeout "$CMD_TIMEOUT" lucernad-selecao ler text/plain 2> /dev/null || true)
+    [ "$pasted" = "olá da fumaça" ]
+}
+wait_until 5 pasted_is || true
+row "área de transferência pelo teclado" "buscar \"fumaca\" e Enter devolve \"olá da fumaça\"" "${pasted:-(nada)}"
+[ "$pasted" = "olá da fumaça" ] || fail "depois de buscar \"fumaca\" e Enter no painel, a seleção não trouxe o texto em 5 s (veio \"$pasted\")"
+wait_until 5 panel_is "" || fail "o painel da área de transferência continuou aberto depois do Enter (o panels get trouxe \"$got\")"
+set_config '{"clipboardPaste": true}'
+alive || fail "o shell caiu no colar de volta pelo painel"
 step clipboard clipboard open
 step capture capture open shot
 step overview overview toggle
