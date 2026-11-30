@@ -186,6 +186,7 @@ hello_pids() {
         [ -O "$dir" ] || continue
         mapfile -d '' -t args < "$dir/cmdline" 2> /dev/null || continue
         [ "${#args[@]}" = 2 ] && [ "${args[0]##*/}" = lucerna-hello ] && [ "${args[1]}" = serve ] || continue
+        [ -r "$dir/environ" ] || continue
         tr '\0' '\n' < "$dir/environ" 2> /dev/null | grep -qxF "XDG_RUNTIME_DIR=$work/run" && echo "${dir#/proc/}"
     done
     return 0

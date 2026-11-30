@@ -36,8 +36,8 @@
 # não tinha como foco, e o Qt avisa e ignora. Medido na fumaça contando as
 # linhas antes e depois de cada chamada: todas vêm do vkey.py, na primeira
 # tecla de cada fluxo (2 no do lançador, 3 no da área de transferência) e
-# nenhuma no Enter logo depois; o foco e as teclas chegam normais. O arquivo
-# vale também para o job hypr: lá, conferir se o aviso aparece.
+# nenhuma no Enter logo depois; o foco e as teclas chegam normais. No job
+# hypr o aviso não aparece (0 nos qs-*.log do run de 2026-11-30).
 ^WARN qt\.qpa\.wayland: Ignoring unexpected wl_keyboard\.leave event\. wl_surface argument does not match the current focus This is most likely a compositor bug$
 
 # No job hypr (o Hyprland de verdade, XDG_CURRENT_DESKTOP=Hyprland), o Qt
