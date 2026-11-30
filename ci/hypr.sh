@@ -500,6 +500,11 @@ check_locked false "o shell volta desbloqueado"
 shot_n desbloqueado
 # --- fim das fases ---
 
+# O shell para antes (shell stop): saindo junto com o Hyprland, o qs avisaria
+# que a conexão Wayland e o socket de eventos caíram, avisos esperados no fim
+# da sessão que o logcheck não teria como separar de uma queda de verdade.
+lucerna-session shell stop || fail "o lucerna-session shell stop (antes do logout) falhou"
+wait_until 10 status_is "supervised held" || fail "antes do logout, o shell status ficou em \"$status\""
 timeout "$CMD_TIMEOUT" lucerna-session logout > /dev/null 2>&1 || fail "o lucerna-session logout falhou"
 session_gone() {
     ! kill -0 "$session_pid" 2> /dev/null && [ ! -s "$rt/supervisor.pid" ]
